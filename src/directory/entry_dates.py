@@ -25,6 +25,26 @@ class SitemapEntry(BaseModel):
     lastmod: int
 
 
+class SitemapFacility(BaseModel):
+    uid: str
+    slug: str | None
+    lastmod: int
+
+
+# The entries a visitor of the site can open, as `e`, from the site's own directory `$directory`.
+# The own directory is always public; so is a sibling of the same organization (owned by the same
+# entry) whose minimum role is anonymous, the rule of the entries list (REACHABLE_DIRECTORY).
+# An entry is active, public (a staff-only page answers 404 to the public) and has a slug.
+PUBLIC_ENTRIES = """
+        MATCH (own:Directory {name: $directory})
+        MATCH (d:Directory)
+        WHERE d = own
+           OR ((own)-[:OWNED_BY]->(:Entry)<-[:OWNED_BY]-(d) AND coalesce(d.minimum_role, 'anonymous') = 'anonymous')
+        MATCH (d)-[:HAS_ENTRY]->(e:Entry)
+        WHERE e.active = true AND coalesce(e.access, 'anonymous') = 'anonymous' AND e.slug IS NOT NULL
+"""
+
+
 def latest(*stamps: int | None) -> int:
     """The most recent stamp; a record with none (None) has not changed, it does not win as a 0."""
     return max((stamp for stamp in stamps if stamp), default=0)
@@ -68,22 +88,15 @@ async def contact_stamps(entry_uids: list[str]) -> dict[str, int]:
 async def sitemap_entries(directory_name: str) -> list[SitemapEntry]:
     """Every entry a visitor of this site can open, with the date its page last changed.
 
-    The site's own directory is always public; so is a sibling of the same
-    organization (owned by the same entry) whose minimum role is anonymous, the
-    rule of the entries list (REACHABLE_DIRECTORY). An entry is active, public
-    (a staff-only page answers 404 to the public) and has a slug; one held by
-    several of those directories is listed once. The directory's own entry is
-    included even when the directory does not list it: it is left out of the
-    list, its page is public all the same.
+    The selection is PUBLIC_ENTRIES: the site's own directory and its public
+    siblings, active public entries with a slug, each listed once even when
+    several directories hold it. The directory's own entry is included even
+    when the directory does not list it: it is left out of the list, its page
+    is public all the same.
     """
     rows = await read(
-        """
-        MATCH (own:Directory {name: $directory})
-        MATCH (d:Directory)
-        WHERE d = own
-           OR ((own)-[:OWNED_BY]->(:Entry)<-[:OWNED_BY]-(d) AND coalesce(d.minimum_role, 'anonymous') = 'anonymous')
-        MATCH (d)-[:HAS_ENTRY]->(e:Entry)
-        WHERE e.active = true AND coalesce(e.access, 'anonymous') = 'anonymous' AND e.slug IS NOT NULL
+        PUBLIC_ENTRIES
+        + """
         RETURN DISTINCT e.uid AS uid, e.slug AS slug
         ORDER BY slug
         """,
@@ -91,6 +104,38 @@ async def sitemap_entries(directory_name: str) -> list[SitemapEntry]:
     )
     modified = await page_modified_at([row["uid"] for row in rows])
     return [SitemapEntry(slug=row["slug"], lastmod=modified.get(row["uid"], 0)) for row in rows]
+
+
+async def sitemap_facilities(directory_name: str) -> list[SitemapFacility]:
+    """Every facility page a visitor of this site can open, with the date it last changed.
+
+    A facility is listed when at least one of the entries located there is one
+    the sitemap lists (PUBLIC_ENTRIES), and it sits in a commune of a country,
+    which the page's own lookup requires. The page shows the place and the
+    entries there, so its date is the latest of the facility's own stamp and
+    those entries' page dates; an entry a visitor cannot see is not counted.
+    A facility without a slug is addressed by its uid, as facilityPageUrl does.
+    """
+    rows = await read(
+        PUBLIC_ENTRIES
+        + """
+        MATCH (e)-[:HAS_FACILITY]->(f:Facility)
+              -[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY]->(:Commune)
+              -[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY*]->(:Country)
+        RETURN f.uid AS uid, f.slug AS slug, f.updatedAt AS stamp, collect(DISTINCT e.uid) AS entries
+        ORDER BY coalesce(f.slug, f.uid)
+        """,
+        directory=directory_name,
+    )
+    modified = await page_modified_at([uid for row in rows for uid in row["entries"]])
+    return [
+        SitemapFacility(
+            uid=row["uid"],
+            slug=row["slug"],
+            lastmod=latest(row["stamp"], *(modified.get(uid) for uid in row["entries"])),
+        )
+        for row in rows
+    ]
 
 
 async def page_modified_at(entry_uids: list[str]) -> dict[str, int]:
