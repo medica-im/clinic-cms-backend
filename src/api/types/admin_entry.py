@@ -40,10 +40,9 @@ class AdminEntry(BaseModel):
     uid: str
     # Milliseconds since the epoch, like every other timestamp in this project.
     createdAt: int | None = None
-    # The most recent edit to the Postgres contact rows — phones, emails,
-    # websites, the avatar. The graph node's own updatedAt is in the public
-    # feed; the later of the two is when the entry actually changed.
-    contactUpdatedAt: int | None = None
+    # When the entry's page last changed, across the graph and Postgres, read
+    # live (directory.entry_dates). None when nothing carries a stamp.
+    lastModified: int | None = None
     # Free text, which may describe a person's circumstances.
     deactivation_reason: str | None = None
     deactivation_datetime: str | None = None

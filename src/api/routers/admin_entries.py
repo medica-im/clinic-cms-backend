@@ -65,9 +65,10 @@ async def admin_entries(
 ) -> list[AdminEntry]:
     """The administrative fields for every entry, keyed by uid.
 
-    Only what /api/v2/entries does not carry: the creation date, the contact
-    timestamp, why an entry was deactivated, and the names behind the creator
-    and owner uids. The page merges them onto the entries it already holds.
+    Only what /api/v2/entries does not carry: the creation date, when the
+    entry's page last changed (read live, the list's own date being cached), why
+    an entry was deactivated, and the names behind the creator and owner uids.
+    The page merges them onto the entries it already holds.
 
     Uncached, while /entries is cached per role. Not because a cache would go
     stale — every write invalidates it — but because caching buys nothing here:

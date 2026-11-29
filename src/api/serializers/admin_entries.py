@@ -3,6 +3,7 @@ import logging
 from neomodel import adb
 
 from api.types.admin_entry import AdminEntry, AdminUser
+from directory.entry_dates import page_modified_at
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +16,10 @@ logger = logging.getLogger(__name__)
 # fetches it on every route. Repeating it here would mean a second walk over
 # the same graph to produce data the browser already holds.
 #
-# So this query stays narrow: the entry uid to join on, the two timestamps the
+# So this query stays narrow: the entry uid to join on, the creation date the
 # feed lacks, why it was deactivated, and the people involved with their names
-# rather than bare uids.
+# rather than bare uids. The last-modified date is computed apart, live, by
+# directory.entry_dates.
 ADMIN_ENTRIES_QUERY = """
 MATCH (d:Directory {name: $directory_name})-[:HAS_ENTRY]->(entry:Entry)
 OPTIONAL MATCH (entry)-[:CREATED_BY]->(creator:User)
@@ -60,9 +62,9 @@ def last_modified_of(contact):
     database rather than from the in-memory instance because that receiver
     writes with a queryset update.
 
-    contact_timestamps() below is the bulk form used by the endpoint; this is
-    the per-contact one, kept because it states the rule the bulk query
-    depends on.
+    directory.entry_dates.contact_stamps is the bulk form the endpoint uses;
+    this is the per-contact one, kept because it states the rule the bulk
+    query depends on.
     """
     if contact is None:
         return None
@@ -101,31 +103,6 @@ def _users(rows: list[dict]) -> list[AdminUser]:
     ]
 
 
-async def contact_timestamps(entry_uids: list[str]) -> dict[str, int]:
-    """The last Postgres edit for each entry, in milliseconds.
-
-    One query for the whole table rather than one per row. Contact carries the
-    answer already: its own updatedAt is moved by every related object's save
-    and by the post_delete receiver, so it covers phones, emails, websites,
-    social networks, appointments and the avatar without visiting any of them.
-
-    Keyed by the entry uid in hex, matching how neomodel stores node uids.
-    """
-    from addressbook.models import Contact
-
-    stamps: dict[str, int] = {}
-    uids = {u for u in entry_uids if u}
-    if not uids:
-        return stamps
-    async for contact in Contact.objects.filter(neomodel_uid__in=uids).only(
-        "neomodel_uid", "updatedAt"
-    ):
-        if contact.updatedAt is None:
-            continue
-        stamps[contact.neomodel_uid.hex] = int(contact.updatedAt.timestamp() * 1000)
-    return stamps
-
-
 async def get_admin_entries(directory_name: str) -> list[AdminEntry]:
     """The administrative fields for every entry in one directory.
 
@@ -135,13 +112,13 @@ async def get_admin_entries(directory_name: str) -> list[AdminEntry]:
         ADMIN_ENTRIES_QUERY, {"directory_name": directory_name}
     )
 
-    stamps = await contact_timestamps([row[0] for row in results])
+    modified = await page_modified_at([row[0] for row in results])
 
     return [
         AdminEntry(
             uid=uid,
             createdAt=createdAt,
-            contactUpdatedAt=stamps.get(uid),
+            lastModified=modified.get(uid),
             deactivation_reason=deactivation_reason,
             deactivation_datetime=deactivation_datetime,
             creators=_users(creators),
