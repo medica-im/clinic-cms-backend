@@ -23,7 +23,6 @@ from django.db.models import UniqueConstraint
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
-from directory.timestamp import update_contact_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -113,10 +112,6 @@ class Contact(models.Model):
     
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)  # Call the "real" save() method.
-        try:
-            update_contact_timestamp(self.neomodel_uid)
-        except TypeError as e:
-            logger.warning(f'uid is {self.neomodel_uid} {e}')
         # The avatar (and its access level) is embedded in the cached entry
         # payloads, so those must be rebuilt when it changes.
         from directory.models.core import sync_clear_cache
@@ -179,13 +174,6 @@ class PhoneNumber(models.Model):
     # part changed.
     updatedAt = models.DateTimeField(auto_now=True, null=True)
 
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs)  # Call the "real" save() method.
-        try:
-            update_contact_timestamp(self.contact.neomodel_uid)
-        except TypeError as e:
-            logger.warning(f'uid is {self.contact.neomodel_uid} {e}')
-
 
 class Email(models.Model):
     contact = models.ForeignKey(
@@ -226,13 +214,6 @@ class Email(models.Model):
     # part changed.
     updatedAt = models.DateTimeField(auto_now=True, null=True)
 
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs)  # Call the "real" save() method.
-        try:
-            update_contact_timestamp(self.contact.neomodel_uid)
-        except TypeError as e:
-            logger.warning(f'uid is {self.contact.neomodel_uid} {e}')
-
 
 class Website(models.Model):
     
@@ -269,13 +250,6 @@ class Website(models.Model):
     # column, and the entry detail page reads them individually to say which
     # part changed.
     updatedAt = models.DateTimeField(auto_now=True, null=True)
-
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs)  # Call the "real" save() method.
-        try:
-            update_contact_timestamp(self.contact.neomodel_uid)
-        except TypeError as e:
-            logger.warning(f'uid is {self.contact.neomodel_uid} {e}')
 
 
 class SocialNetwork(models.Model):
@@ -326,13 +300,6 @@ class SocialNetwork(models.Model):
     # column, and the entry detail page reads them individually to say which
     # part changed.
     updatedAt = models.DateTimeField(auto_now=True, null=True)
-
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs)  # Call the "real" save() method.
-        try:
-            update_contact_timestamp(self.contact.neomodel_uid)
-        except TypeError as e:
-            logger.warning(f'uid is {self.contact.neomodel_uid} {e}')
 
 
 class App(models.Model):

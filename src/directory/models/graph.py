@@ -193,7 +193,6 @@ class EffectorFacility(StructuredRel):
     uid = StringProperty(default=uuid4)
     directories = ArrayProperty(base_property=StringProperty())
     thirdPartyPayment = ArrayProperty(base_property=StringProperty())
-    contactUpdatedAt = IntegerProperty(default=0)
     active = BooleanProperty(
         index=True,
         default=True
@@ -379,7 +378,6 @@ class Facility(StructuredNode):
         # A building stands in one commune — see the async twin in agraph.py.
         cardinality=One
     )
-    contactUpdatedAt = IntegerProperty(default=0)
     updated = IntegerProperty(default=0)
     createdAt = IntegerProperty()
     creator = RelationshipTo('access.neomodels.User', 'CREATED_BY')
@@ -417,7 +415,6 @@ class Entry(StructuredNode):
     deactivation_reason = StringProperty()
     updatedAt = IntegerProperty(default=0)
     createdAt = IntegerProperty()
-    contactUpdatedAt = IntegerProperty(default=0)
     owner = RelationshipTo('access.neomodels.User', 'OWNED_BY')
     creator = RelationshipTo('access.neomodels.User', 'CREATED_BY')
     redeemEmail = EmailProperty()

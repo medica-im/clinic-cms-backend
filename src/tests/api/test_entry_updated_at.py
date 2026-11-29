@@ -31,12 +31,12 @@ class FakeNode:
             setattr(self, k, v)
 
 
-def compute(entry_updated, effector_updated, facility_updated=0, entry_contact=0):
+def compute(entry_updated, effector_updated, facility_updated=0):
     """The max as the serializers compute it."""
     from api.serializers.allentries import entry_updated_at
 
     return entry_updated_at(
-        entry=FakeNode(updatedAt=entry_updated, contactUpdatedAt=entry_contact),
+        entry=FakeNode(updatedAt=entry_updated),
         effector=FakeNode(updatedAt=effector_updated),
         facility=FakeNode(updatedAt=facility_updated),
     )
@@ -75,10 +75,14 @@ class TestTheEntryStampCounts:
         """
         assert compute(1_000, 1_000, facility_updated=5_000) == 5_000
 
-    def test_the_entry_contact_stamp_still_counts(self):
-        # Unlike the facility's, this one is still fed by the addressbook:
-        # phones, emails and websites hang off a Contact keyed to the entry.
-        assert compute(1_000, 1_000, entry_contact=7_000) == 7_000
+    def test_a_contact_stamp_left_on_an_old_node_does_not_count(self):
+        """The property is retired: nothing writes it, and nodes written long ago may still carry one.
+        Phones, emails and websites are dated from Postgres (directory.entry_dates)."""
+        from api.serializers.allentries import entry_updated_at
+
+        entry = FakeNode(updatedAt=1_000, contactUpdatedAt=7_000)
+
+        assert entry_updated_at(entry, FakeNode(updatedAt=1_000), FakeNode(updatedAt=1_000)) == 1_000
 
     def test_a_missing_stamp_is_not_an_error(self):
         """Nodes predating a field have None rather than 0."""

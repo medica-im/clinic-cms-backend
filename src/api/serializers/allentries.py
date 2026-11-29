@@ -107,33 +107,21 @@ def entry_updated_at(entry, effector, facility=None) -> int:
     because the APOC triggers maintain it on every property *and* relationship
     write — tags, memberships, access level, carte vitale all move it.
 
-    It was absent from this max for a long time, which left the effector's
-    stamp deciding. contactUpdatedAt is 0 on every node in the graph, so the
-    answer was simply the effector's, and 21 of 22 entries on santelyon3
-    reported a modification date earlier than their own creation date.
-
-    The effector and facility stay in the max rather than being replaced: the
+    The effector and facility are in the max rather than replaced by it: the
     effector carries the person's name and the facility their address, so an
-    edit to either is an edit to the entry as a reader understands it.
+    edit to either is an edit to the entry as a reader understands it. The
+    address is `street`/`zip`/`building`/`location` on the Facility node, and
+    every write to it stamps `updatedAt` through the APOC trigger.
 
-    The facility contributes its `updatedAt`, not its `contactUpdatedAt`. That
-    second field dates from when a facility's address was an addressbook row
-    and `update_contact_timestamp` recorded changes to it; the address is now
-    `street`/`zip`/`building`/`location` on the Facility node, so there is no
-    Django contact data behind a facility for it to describe. Every write to
-    the node stamps `updatedAt` through the APOC trigger instead — which is why
-    `contactUpdatedAt` is not later than `updatedAt` on any of the 125 facility
-    nodes that still carry one, and could never have won this max.
-
-    `entry.contactUpdatedAt` stays: phones, emails and websites are still
-    addressbook rows hanging off a Contact keyed to the entry.
+    Phones, emails and websites are addressbook rows hanging off a Contact
+    keyed to the entry. They are not in this max: the list does not carry them,
+    and the page's own date, which does, is directory.entry_dates.
 
     None is treated as 0 — a node predating one of these fields has no stamp,
     not a stamp of zero, and either way it must not win the max.
     """
     stamps = [
         getattr(entry, "updatedAt", 0) or 0,
-        getattr(entry, "contactUpdatedAt", 0) or 0,
         getattr(effector, "updatedAt", 0) or 0,
     ]
     if facility is not None:

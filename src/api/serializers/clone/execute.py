@@ -83,8 +83,8 @@ async def _create_facility(full: dict, commune_uid: str, org_uid: str,
             f.ban_id = $ban_id, f.ban_banId = $ban_banId,
             f.siret = $siret,
             f.zoom = $zoom,
-            // neomodel's defaults, which Cypher does not apply: every facility has them.
-            f.updated = 0, f.contactUpdatedAt = 0
+            // neomodel's default, which Cypher does not apply: every facility has it.
+            f.updated = 0
         """ + ("""
         SET f.location = point({longitude: $lng, latitude: $lat, crs:'wgs-84'})
         """ if address.get("longitude") and address.get("latitude") else "") + """

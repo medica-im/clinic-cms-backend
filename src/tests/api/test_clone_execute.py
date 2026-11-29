@@ -203,13 +203,13 @@ class TestAHappyClone:
             "MATCH (f:Facility {uid:$uid}) RETURN f.siret", {"uid": r.facility_uid})
         assert rows[0][0] == "13003075200013"
 
-    async def test_the_facility_starts_with_the_counters_every_facility_has(self, graph):
-        """Created by Cypher, not neomodel, so the defaults neomodel gives (`updated`,
-        `contactUpdatedAt` = 0) have to be written: on dev they are on every facility."""
+    async def test_the_facility_starts_with_the_counter_every_facility_has(self, graph):
+        """Created by Cypher, not neomodel, so the default neomodel gives (`updated` = 0)
+        has to be written: on dev it is on every facility."""
         r = await _clone(full_entry(uid="counters-source"), graph)
         rows, _ = await adb.cypher_query(
-            "MATCH (f:Facility {uid:$uid}) RETURN f.updated, f.contactUpdatedAt", {"uid": r.facility_uid})
-        assert rows[0] == [0, 0]
+            "MATCH (f:Facility {uid:$uid}) RETURN f.updated", {"uid": r.facility_uid})
+        assert rows[0] == [0]
 
     async def test_the_facility_sits_in_exactly_one_commune(self, graph):
         """Facility.commune is cardinality One.

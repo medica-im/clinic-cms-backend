@@ -188,7 +188,6 @@ class FullEntry(BaseModel):
     label: str|None = None
     name: str
     gender: str|None = None
-    contactUpdatedAt: int = 0
     effector_type: EffectorType
     #organizations: Any = Field(exclude=True)
     #memberships: Any = Field(exclude=True)

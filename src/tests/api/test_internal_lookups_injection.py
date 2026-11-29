@@ -81,14 +81,3 @@ async def test_an_entry_by_its_person_place_and_type(graph):
 
 async def test_an_entry_by_its_place_and_type(graph):
     assert await sync_to_async(entry_uids_for)(facility=FACILITY, effector_type=Q) == [ENTRY]
-
-
-async def test_a_contact_change_stamps_its_facility(graph):
-    """The uid is parsed as a UUID before any query: this one only pins the result."""
-    import uuid
-
-    from directory.timestamp import update_contact_timestamp
-
-    await sync_to_async(update_contact_timestamp)(uuid.UUID(FACILITY))
-    rows, _ = await adb.cypher_query("MATCH (f:Facility {uid: $uid}) RETURN f.contactUpdatedAt", {"uid": FACILITY})
-    assert rows[0][0] is not None

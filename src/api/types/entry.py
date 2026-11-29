@@ -169,7 +169,6 @@ class Entry(EntryFacets):
     deactivation_datetime: str|None
     deactivation_reason: str|None
     updatedAt: int = 0
-    contactUpdatedAt: int = 0
     createdAt: int|None = 0
     #facility: Any = Field(exclude=True)
     #effector_type: Any = Field(exclude=True)

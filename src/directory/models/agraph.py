@@ -191,7 +191,6 @@ class EffectorFacility(AsyncStructuredRel):
     uid = StringProperty(default=uuid4)
     directories = ArrayProperty(base_property=StringProperty())
     thirdPartyPayment = ArrayProperty(base_property=StringProperty())
-    contactUpdatedAt = IntegerProperty(default=0)
     active = BooleanProperty(
         index=True,
         default=True
@@ -400,7 +399,6 @@ class Facility(AsyncStructuredNode):
         # tests/test_facility_graph_model.py.
         cardinality=AsyncOne
     )
-    contactUpdatedAt = IntegerProperty(default=0)
     updated = IntegerProperty(default=0)
     createdAt = IntegerProperty()
     creator = AsyncRelationshipTo('access.asyncneomodels.User', 'CREATED_BY')
@@ -439,7 +437,6 @@ class Entry(AsyncStructuredNode):
     deactivation_reason = StringProperty()
     updatedAt = IntegerProperty(default=0)
     createdAt = IntegerProperty(default=timestamp)
-    contactUpdatedAt = IntegerProperty(default=0)
     owner = AsyncRelationshipTo('access.asyncneomodels.User', 'OWNED_BY')
     creator = AsyncRelationshipTo('access.asyncneomodels.User', 'CREATED_BY')
     redeemEmail: str = EmailProperty() # type: ignore
