@@ -57,6 +57,11 @@ class User(BaseModel):
     createdAt: int | None = None
     accounts: list[AccountOut] = []
     access: list[AccessOut] = []
+    # The invitation the user signed in with on this site, when it still exists: a link to it
+    # leads somewhere. Only GET /users/{uid} fills it. The stored `User.invitee` is not what this
+    # holds: it names the invitation of the user's first site only, which can be another site's
+    # or one deleted since, and is not sent.
+    invitationUid: str | None = None
 
 
 class UserMeOut(BaseModel):

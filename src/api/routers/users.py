@@ -240,6 +240,31 @@ async def get_access_history(
     return [AccessHistoryOut.model_validate(row) for row in history]
 
 
+async def _invitation_uid(user_node, entry_uid: str) -> str | None:
+    """The invitation this user signed in with on this site, if it still exists.
+
+    `User.invitee` is set only when the user is created, so it names the invitation of their
+    first site. Someone who existed already and joined this site later redeemed its invitation by
+    email, which is how the sign-in matched it, and nothing else records it.
+    """
+    rows, _ = await adb.cypher_query(
+        """
+        MATCH (i:Invitee)-[:INVITED_TO]->(:Entry {uid: $entry_uid})
+        WHERE i.uid = $invitee
+           OR (i.redeemedAt IS NOT NULL AND toLower(i.email) = toLower($email))
+        RETURN i.uid
+        ORDER BY i.uid = $invitee DESC, i.redeemedAt DESC
+        LIMIT 1
+        """,
+        {
+            "entry_uid": entry_uid,
+            "invitee": user_node.invitee,
+            "email": user_node.email,
+        },
+    )
+    return rows[0][0] if rows else None
+
+
 @router.get("/users")
 async def get_users(
     request: Request,
@@ -344,4 +369,5 @@ async def get_user(
     user_data = user_node.__properties__
     user_data["accounts"] = accounts
     user_data["access"] = accesses
+    user_data["invitationUid"] = await _invitation_uid(user_node, entry_uid)
     return User.model_validate(user_data)
