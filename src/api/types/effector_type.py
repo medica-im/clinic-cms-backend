@@ -9,6 +9,15 @@ from api.types.situation import SituationPy
 # has one form whoever the effector is.
 Nature = Literal["profession", "service", "activity"]
 
+# What a machine reading an entry of a service or an activity is told it is
+# (schema.org): a closed list, so a typo cannot reach a page's structured data.
+# A profession is a person and has none. The console holds the same list.
+SchemaOrg = Literal[
+    "MedicalOrganization", "MedicalClinic", "Hospital", "Pharmacy", "DiagnosticLab",
+    "Dentist", "Optician", "MedicalBusiness", "LocalBusiness", "NGO",
+    "GovernmentOrganization", "EducationalOrganization", "Organization",
+]
+
 
 def synonyms_or_nothing(values: list[str]|None) -> list[str]|None:
     """The synonyms, or None for no synonyms: nothing is no property, never `[]`."""
@@ -35,6 +44,7 @@ class EffectorTypePost(BaseModel):
     # False: a category that only groups other types; entries never have it.
     assignable: bool = True
     nature: Nature|None = None
+    schema_org: SchemaOrg|None = None
     # True: its entries have no premises of their own (a help line).
     immaterial: bool = False
     facility_noun_fr: str|None = None
@@ -61,6 +71,7 @@ class EffectorTypePatch(BaseModel):
     effector_type_uid: str|None = None
     assignable: bool|None = None
     nature: Nature|None = None
+    schema_org: SchemaOrg|None = None
     immaterial: bool|None = None
     facility_noun_fr: str|None = None
 
@@ -87,6 +98,7 @@ class EffectorType(BaseModel):
     isRPPS: bool = False
     assignable: bool = True
     nature: Nature|None = None
+    schema_org: SchemaOrg|None = None
     immaterial: bool = False
     facility_noun_fr: str|None = None
     need: Annotated[list[NeedPy]|None, Field(exclude=True)] = None

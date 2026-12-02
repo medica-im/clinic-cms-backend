@@ -5,7 +5,7 @@ logger = logging.getLogger(__name__)
 
 
 class EffectorTypeObj:
-    def __init__(self, uid, label, name, slug, synonyms, definition, raw_label=None, nature=None, immaterial=False):
+    def __init__(self, uid, label, name, slug, synonyms, definition, raw_label=None, nature=None, immaterial=False, schema_org=None):
         self.uid = uid
         self.label = label
         self.raw_label = raw_label
@@ -15,6 +15,7 @@ class EffectorTypeObj:
         self.definition = definition
         self.nature = nature
         self.immaterial = immaterial
+        self.schema_org = schema_org
 
 
 def createEffectorTypeResources(node):
@@ -48,6 +49,7 @@ def createEffectorTypeResources(node):
         uid, label, name, slug, synonyms, definition,
         raw_label=label, nature=getattr(node, 'nature', None),
         immaterial=bool(getattr(node, 'immaterial', None)),
+        schema_org=getattr(node, 'schema_org', None),
     )
 
 

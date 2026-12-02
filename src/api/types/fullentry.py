@@ -8,7 +8,7 @@ from api.types.payment_method import PaymentMethod
 from api.types.third_party_payer import ThirdPartyPayer
 from enum import Enum
 from api.types.effector import RPPS
-from api.types.effector_type import Nature
+from api.types.effector_type import Nature, SchemaOrg
 
 class EntryPost(BaseModel):
     effector: str
@@ -80,6 +80,8 @@ class EffectorType(BaseModel):
     uid: str
     nature: Nature|None = None
     immaterial: bool = False
+    #: schema.org type of an organization of this type, set in the console.
+    schema_org: SchemaOrg|None = None
 
 
 class Email(BaseModel):

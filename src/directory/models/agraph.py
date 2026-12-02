@@ -81,6 +81,9 @@ class EffectorType(AsyncStructuredNode):
     assignable = BooleanProperty(default=True)
     # What its entries do; api.types.effector_type.Nature says what each means.
     nature = StringProperty(choices={n: n for n in ("profession", "service", "activity")})
+    # The schema.org type of an organization of this type; api.types.effector_type.SchemaOrg lists them.
+    # Absent on older nodes and on professions: read as a plain Organization.
+    schema_org = StringProperty()
     # True: its entries have no premises of their own (a help line); orthogonal to nature.
     # Absent on older nodes: read as false.
     immaterial = BooleanProperty(default=False)

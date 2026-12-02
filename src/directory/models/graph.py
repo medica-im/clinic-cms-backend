@@ -83,6 +83,7 @@ class EffectorType(StructuredNode):
     assignable = BooleanProperty(default=True)
     # What its entries do; api.types.effector_type.Nature says what each means.
     nature = StringProperty(choices={n: n for n in ("profession", "service", "activity")})
+    schema_org = StringProperty()
     immaterial = BooleanProperty(default=False)
     # The kind of place a profession is practised in ("cabinet médical"); a
     # type without one takes its nearest ancestor's (directory.facility_slug.slug_base).
