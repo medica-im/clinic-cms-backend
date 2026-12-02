@@ -24,6 +24,7 @@ from directory.models import (
 from django.contrib.sites.models import Site
 from directory.models.graph import Appointment, Office, HouseCall, Convention, Tag, Directory as GraphDirectory
 from directory.models.agraph import HealthWorker as AsyncHealthWorker
+from directory.territory import territory_of
 from addressbook.models import Contact
 from neomodel import db, adb
 from addressbook.api.serializers import (
@@ -1017,6 +1018,7 @@ async def async_entry_dict(results, cols) -> EntryDict:
         owner_uids,
     ] = row
     address = get_address(facility,commune,country)
+    address.update(await territory_of(commune.uid))
     phones = await async_get_phones_neomodel(entry=entry)
     emails = await async_get_emails_neomodel(
         entry=entry,

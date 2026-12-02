@@ -24,10 +24,18 @@ class EntryPatch(BaseModel):
     convention: str|None = None
 
 
+class Area(BaseModel):
+    code: str|None = None
+    name: str|None = None
+
+
 class Address(BaseModel):
     building: str|None = None
     city: str|None = None
     country: str|None = None
+    #: Of the commune: what lets a page say "Indre-et-Loire" and not only "37300".
+    department: Area|None = None
+    region: Area|None = None
     facility_uid: str
     geographical_complement: str|None = None
     latitude: Decimal|None = None
