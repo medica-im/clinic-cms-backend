@@ -82,6 +82,8 @@ class Entry(BaseModel):
     owner: list[str]|None = None
     creator: list[str]|None = None
     access: str = 'anonymous'
+    #: What the company register calls the entry, searched by the directory's text box.
+    legal_name: str|None = None
     #: Who the entry is for and how to reach it (directory/facets.py); null is unknown.
     age_min: int|None = None
     age_max: int|None = None

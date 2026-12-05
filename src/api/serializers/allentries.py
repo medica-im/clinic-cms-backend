@@ -213,6 +213,7 @@ async def createEntryResource(node):
         "creator": node.get("creator_uids"),
         "owner": node.get("owner_uids"),
         "access": getattr(entry, 'access', 'anonymous'),
+        "legal_name": entry.legal_name,
         **facets_of(entry),
     }
 

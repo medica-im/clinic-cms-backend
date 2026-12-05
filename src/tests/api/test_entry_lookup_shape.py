@@ -128,3 +128,18 @@ LYON = SimpleNamespace(name="lyon")
 
 async def test_get_entries(entry):
     assert listed(await get_entries(LYON)) == LISTED
+
+
+async def test_the_listing_carries_the_legal_name_the_search_box_reads(entry):
+    """Through the response model too: a field the model lacks is dropped silently."""
+    from api.serializers.allentries import createEntryResource
+    from api.types.allentry import Entry
+
+    async def legal_name():
+        [row] = await get_entries(LYON)
+        return (await createEntryResource(row))["legal_name"]
+
+    assert "legal_name" in Entry.model_fields
+    assert await legal_name() is None
+    await adb.cypher_query("MATCH (e:Entry {uid: $uid}) SET e.legal_name = 'CABINET DUPONT'", {"uid": ENTRY})
+    assert await legal_name() == "CABINET DUPONT"
