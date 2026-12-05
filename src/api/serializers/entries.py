@@ -171,6 +171,9 @@ async def ensure_health_worker_label(effector_uid: str, effector_type) -> None:
 
 RUN_BY_REFUSALS = {"unknown_entry": 404, "unknown_porteur": 422, "cycle": 409, "siret_mismatch": 409}
 
+#: What the company register says about the entry's SIREN; written by the roles that may write the SIREN.
+LEGAL_IDENTITY = ("legal_name", "legal_form")
+
 
 def check_run_by_role(role: str | None, what: str = "run_by") -> None:
     check_identity_role(role, what)
@@ -230,6 +233,9 @@ async def create_entry(entry: EntryPost, request: Request, jwt)-> FullEntry:
         check_run_by_role(role)
     if entry.siren is not None:
         check_run_by_role(role, "siren")
+    for legal in LEGAL_IDENTITY:
+        if getattr(entry, legal) is not None:
+            check_run_by_role(role, legal)
     if entry.redeemEmail and role not in ("administrator", "superuser"):
         logger.error(f"Role {role} attempted to set redeemEmail")
         raise HTTPException(
@@ -309,10 +315,11 @@ async def create_entry(entry: EntryPost, request: Request, jwt)-> FullEntry:
     if entry.memberships:
         await connect_member_of(new_entry, entry)
     facets = {name: getattr(entry, name) for name in ENTRY_FACETS if getattr(entry, name) is not None}
-    if entry.siren is not None or facets:
+    legal = {name: getattr(entry, name) for name in LEGAL_IDENTITY if getattr(entry, name) is not None}
+    if entry.siren is not None or legal or facets:
         if entry.siren is not None:
             new_entry.siren = entry.siren
-        for name, value in facets.items():
+        for name, value in {**legal, **facets}.items():
             setattr(new_entry, name, value)
         await new_entry.save()
     if entry.run_by is not None:
@@ -492,6 +499,13 @@ async def update_entry(uid:str, update_data: EntryPatch, request: Request, jwt: 
         await check_siren_write(str(entry.uid), update_data.siren, role)
         entry.siren = update_data.siren
         should_clear_cache = True
+    for legal in LEGAL_IDENTITY:
+        if legal in keys:
+            site = await get_site_from_request(request)
+            role = await get_neo4j_role(jwt, site) if jwt else None
+            check_run_by_role(role, legal)
+            setattr(entry, legal, getattr(update_data, legal))
+            should_clear_cache = True
     for facet in ENTRY_FACETS:
         if facet in keys:
             setattr(entry, facet, getattr(update_data, facet))

@@ -365,9 +365,9 @@ async def _enrich(entry_uid: str, full: dict, *, porteurs: dict[str, str], organ
 
 
 async def _say(entry_uid: str, full: dict) -> list[str]:
-    """The description, the SIREN and every facet this instance's vocabulary accepts."""
+    """The description, the SIREN with what the register calls it, and every facet this instance's vocabulary accepts."""
     props, warnings = {}, []
-    for name in ("description", "siren"):
+    for name in ("description", "siren", "legal_name", "legal_form"):
         if full.get(name):
             props[name] = full[name]
     for facet in ENTRY_FACETS:

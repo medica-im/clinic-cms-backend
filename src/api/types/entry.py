@@ -13,6 +13,7 @@ from directory.facets import (
     check_choices,
 )
 from directory.identifiers import is_siren, normalize
+from directory.legal_forms import is_legal_form
 
 
 class EntryFacets(BaseModel):
@@ -72,6 +73,19 @@ def a_siren_or_nothing(value: str|None) -> str|None:
     return siren
 
 
+def a_legal_name_or_nothing(value: str|None) -> str|None:
+    """The register's name without its surrounding blanks, None when nothing is left."""
+    return (value or "").strip() or None
+
+
+def a_legal_form_or_nothing(value: str|None) -> str|None:
+    """The register's four-digit catégorie juridique, or a refusal."""
+    code = (value or "").strip()
+    if code and not is_legal_form(code):
+        raise ValueError("not a legal form: an INSEE catégorie juridique, 4 digits (5458 is a SCOP)")
+    return code or None
+
+
 #: The longest description a page shows: a summary, not a brochure.
 DESCRIPTION_MAX = 2000
 
@@ -115,6 +129,9 @@ class EntryPost(EntryFacets):
     run_by: str|None = None
     #: The SIREN of the legal unit this entry is (a porteur's); administrators and superusers only.
     siren: str|None = None
+    #: What the register calls that SIREN, and its legal form; administrators and superusers only.
+    legal_name: str|None = None
+    legal_form: str|None = None
     #: The slugs of the conditions, situations and needs this entry handles (MANAGES).
     manages: list[str]|None = None
     #: The uids of the places this entry answers for (COVERS): communes, departments, regions, the country.
@@ -123,6 +140,8 @@ class EntryPost(EntryFacets):
     tags: list[str]|None = None
 
     _siren = field_validator("siren")(a_siren_or_nothing)
+    _legal_name = field_validator("legal_name")(a_legal_name_or_nothing)
+    _legal_form = field_validator("legal_form")(a_legal_form_or_nothing)
     _manages = field_validator("manages")(slugs_or_nothing)
 
 
@@ -141,6 +160,9 @@ class EntryPatch(EntryFacets):
     run_by: str|None = None
     #: Sent as null, removes the SIREN; left out, leaves it alone.
     siren: str|None = None
+    #: What the register calls that SIREN, and its legal form; sent as null or blank, removes it; left out, leaves it alone.
+    legal_name: str|None = None
+    legal_form: str|None = None
     #: Replaces what the entry manages; sent as null or empty, clears it; left out, leaves it alone.
     manages: list[str]|None = None
     #: Replaces the places the entry answers for; sent as null or empty, clears them; left out, leaves them alone.
@@ -149,6 +171,8 @@ class EntryPatch(EntryFacets):
     description: str|None = None
 
     _siren = field_validator("siren")(a_siren_or_nothing)
+    _legal_name = field_validator("legal_name")(a_legal_name_or_nothing)
+    _legal_form = field_validator("legal_form")(a_legal_form_or_nothing)
     _manages = field_validator("manages")(slugs_or_nothing)
     _description = field_validator("description")(a_description_or_nothing)
     _payers = field_validator("payment", "third_party_payer")(a_list_or_nothing)
@@ -186,6 +210,9 @@ class Entry(EntryFacets):
     run_by: str|None = None
     #: The SIREN of the legal unit this entry is, if it is one.
     siren: str|None = None
+    #: What the register calls that SIREN, and its legal form.
+    legal_name: str|None = None
+    legal_form: str|None = None
     #: The slugs of what this entry manages, as set on the entry itself.
     manages: list[str]|None = None
     #: The uids of the places it answers for, as set on the entry itself.

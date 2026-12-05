@@ -181,6 +181,9 @@ class RelatedEntry(BaseModel):
     effector_type: str|None = None
     #: The legal unit's SIREN when it has one: what a page shows to explain the link.
     siren: str|None = None
+    #: What the company register calls that unit, and its legal form code.
+    legal_name: str|None = None
+    legal_form: str|None = None
 
 
 class FullEntry(BaseModel):
@@ -229,6 +232,9 @@ class FullEntry(BaseModel):
     services: list[RelatedEntry]|None = None
     #: The SIREN of the legal unit this entry is, if it is one.
     siren: str|None = None
+    #: What the company register calls that unit, and its legal form code.
+    legal_name: str|None = None
+    legal_form: str|None = None
     #: What the service offers, for whom and on what terms, in the site's language.
     description: str|None = None
     #: The slugs of what this entry handles, as set on the entry itself (MANAGES).

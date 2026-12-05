@@ -157,6 +157,8 @@ async def test_an_entry_names_its_porteur_with_what_a_page_needs_to_link_to_it(n
         "effector_type": "organisme mutualiste",
         "access": "anonymous",
         "siren": None,
+        "legal_name": None,
+        "legal_form": None,
     }
     assert around["services"] == []
 

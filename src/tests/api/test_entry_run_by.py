@@ -152,6 +152,8 @@ async def test_a_page_gets_its_porteur_as_a_link_the_site_language_can_read(grap
         "effector_type": "organisme mutualiste",
         "access": "anonymous",
         "siren": None,
+        "legal_name": None,
+        "legal_form": None,
     }
     assert entry["services"] == []
 
@@ -172,4 +174,5 @@ def test_the_full_entry_type_carries_the_porteur_and_the_services():
     item = RelatedEntry.model_validate(
         {"uid": "u", "slug": "s", "name": "N", "label": "L", "effector_type": "T", "access": "anonymous"}
     )
-    assert item.model_dump() == {"uid": "u", "slug": "s", "name": "N", "label": "L", "effector_type": "T", "siren": None}
+    assert item.model_dump() == {"uid": "u", "slug": "s", "name": "N", "label": "L", "effector_type": "T", "siren": None,
+                                 "legal_name": None, "legal_form": None}

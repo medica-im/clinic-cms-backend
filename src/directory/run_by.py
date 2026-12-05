@@ -93,6 +93,8 @@ RETURN n.uid AS uid,
        coalesce(t[$label], t.label_en) AS effector_type,
        coalesce(n.access, 'anonymous') AS access,
        n.siren AS siren,
+       n.legal_name AS legal_name,
+       n.legal_form AS legal_form,
        n IN porteurs AS is_porteur
 """
 
@@ -107,7 +109,7 @@ def name_order(name: str | None) -> str:
 async def related_entries(entry_uid: str, language: str) -> dict:
     """{"run_by": the porteur or None, "services": the entries it runs, by name}."""
     rows = await read(_RELATED, uid=entry_uid, name=f"name_{language}", label=f"label_{language}")
-    keys = ("uid", "slug", "name", "label", "effector_type", "access", "siren")
+    keys = ("uid", "slug", "name", "label", "effector_type", "access", "siren", "legal_name", "legal_form")
     around = [{key: row[key] for key in keys} for row in rows]
     porteur = next((item for item, row in zip(around, rows) if row["is_porteur"]), None)
     services = sorted(

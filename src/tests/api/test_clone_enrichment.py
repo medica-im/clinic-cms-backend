@@ -130,6 +130,12 @@ class TestWhatTheEntrySays:
                            ["orientation", "consultation"]]
         assert r.warnings == []
 
+    async def test_the_register_name_and_form_travel_with_the_siren(self, graph):
+        r = await _clone(full_entry(siren="266900083", legal_name="CENTRE HOSPITALIER LE VINATIER",
+                                    legal_form="7364"), graph)
+        rows = await _one("MATCH (e:Entry {uid:$e}) RETURN e.siren, e.legal_name, e.legal_form", e=r.entry_uid)
+        assert rows[0] == ["266900083", "CENTRE HOSPITALIER LE VINATIER", "7364"]
+
     async def test_a_facet_this_instance_does_not_know_is_left_out_and_named(self, graph):
         r = await _clone(full_entry(offers=["massage"], free=True), graph)
         rows = await _one("MATCH (e:Entry {uid:$e}) RETURN e.offers, e.free", e=r.entry_uid)
