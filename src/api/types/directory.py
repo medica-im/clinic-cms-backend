@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # The roles of directory.models Directory.minimum_role, least first.
 MinimumRole = Literal["anonymous", "staff", "administrator", "superuser"]
@@ -36,6 +36,8 @@ class Directory(BaseModel):
     """A directory as every page reads it (GET /directory), the site's own or a sibling."""
     name: str
     display_name: str
+    # What its page calls it (directory/title.py); null: the page uses display_name.
+    title: str | None = None
     presentation: str
     slug: str | None
     postal_codes: list[str] | None
@@ -65,6 +67,7 @@ class DirectorySettings(BaseModel):
     uid: str
     name: str
     display_name: str | None = None
+    title: str | None = None
     owner: DirectoryOwner | None = None
     list_owner_entry: bool = True
     # Empty: every type is offered (directory/offered_types.py).
@@ -84,6 +87,8 @@ class DirectorySettingsUpdate(BaseModel):
     minimum_role: MinimumRole | None = None
     card_address: CardAddress | None = None
     list_navigation: bool | None = None
+    # Sent blank or null: removed.
+    title: str | None = Field(default=None, max_length=120)
 
 
 class OfferedEffectorTypePost(BaseModel):

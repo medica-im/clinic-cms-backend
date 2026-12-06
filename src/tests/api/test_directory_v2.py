@@ -73,6 +73,7 @@ class TestTheDirectoryOfTheSite:
         assert response.json() == {
             "name": "annuaire",
             "display_name": "Annuaire de santé",
+            "title": None,
             "presentation": "Les professionnels de la CPTS.",
             "slug": "annuaire",
             "postal_codes": ["69003", "69007"],

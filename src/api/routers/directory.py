@@ -8,6 +8,7 @@ from api.neo4j_auth import get_neo4j_role, normalize_neo4j_role
 from api.serializers.allentries import may_list, resolve_directory
 from api.types.directory import Directory as DirectoryOut, DirectoryInputField, DirectorySetting
 from directory.models import Directory
+from directory.title import title_of
 
 router = APIRouter()
 
@@ -45,6 +46,7 @@ async def get_directory(
     return DirectoryOut(
         name=row.name,
         display_name=row.display_name,
+        title=await title_of(row.name),
         presentation=row.presentation,
         slug=row.slug,
         postal_codes=row.postal_codes,

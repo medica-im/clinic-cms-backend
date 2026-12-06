@@ -17,6 +17,7 @@ from api.utils import clear_cache, get_site_from_request
 from api.neo4j_auth import get_neo4j_role
 from api.auth import JWT
 from directory.offered_types import offer, withdraw, withdraw_all
+from directory.title import set_title, titles
 
 logger = logging.getLogger(__name__)
 
@@ -117,12 +118,14 @@ async def _card_display(names) -> dict[str, dict]:
 async def _settings(names: dict[str, str], site) -> list[DirectorySettings]:
     main = await _main_name(site)
     display = await _card_display(names)
+    titled = await titles(names)
     rows, _ = await adb.cypher_query(DIRECTORIES_QUERY, {"names": list(names)}, resolve_objects=False)
     return [
         DirectorySettings(
             uid=uid,
             name=name,
             display_name=names.get(name),
+            title=titled.get(name),
             owner=DirectoryOwner(**owner) if owner and owner.get("uid") else None,
             list_owner_entry=listed,
             effector_types=[OfferedEffectorType(**t) for t in types],
@@ -190,6 +193,8 @@ async def update_directory(
         from directory.models import Directory, Setting
         # The row may be missing on a directory made in Neo4j first.
         await Setting.objects.aupdate_or_create(directory=await Directory.objects.aget(name=name), defaults=display)
+    if "title" in body.model_fields_set:
+        await set_title(name, (body.title or "").strip() or None)
     return await _settings_of(name, names, site)
 
 
