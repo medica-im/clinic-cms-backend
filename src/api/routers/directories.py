@@ -70,18 +70,21 @@ async def available_directories(request: Request, jwt: Annotated[dict, Depends(J
     return await get_available_directories(request)
 
 
-def _require(roles: frozenset[str]):
+def _require(roles: frozenset[str], *, with_role: bool = False):
     async def dependency(request: Request, jwt: Annotated[dict, Depends(JWT)]):
         site = await get_site_from_request(request)
         role = await get_neo4j_role(jwt, site) if jwt else None
         if role not in roles:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-        return site
+        return (site, role) if with_role else site
     return dependency
 
 
 require_superuser = _require(OWNER_SWITCH_ROLES)
 require_types_editor = _require(OFFERED_TYPES_ROLES)
+# For the one request that serves both: the display settings are the types
+# editors', the two switches inside it stay the superusers'.
+require_settings_editor = _require(OFFERED_TYPES_ROLES, with_role=True)
 
 
 async def _site_directories(site) -> dict[str, str]:
@@ -100,8 +103,20 @@ async def _main_name(site) -> str | None:
         return None
 
 
+async def _card_display(names) -> dict[str, dict]:
+    """name -> its display settings; a directory with no Setting row is not in it, so DirectorySettings' defaults apply."""
+    from directory.models import Setting
+    rows = Setting.objects.filter(directory__name__in=list(names)).values_list(
+        "directory__name", "card_address", "list_navigation")
+    return {
+        name: {"card_address": card_address, "list_navigation": navigation}
+        async for name, card_address, navigation in rows
+    }
+
+
 async def _settings(names: dict[str, str], site) -> list[DirectorySettings]:
     main = await _main_name(site)
+    display = await _card_display(names)
     rows, _ = await adb.cypher_query(DIRECTORIES_QUERY, {"names": list(names)}, resolve_objects=False)
     return [
         DirectorySettings(
@@ -113,6 +128,7 @@ async def _settings(names: dict[str, str], site) -> list[DirectorySettings]:
             effector_types=[OfferedEffectorType(**t) for t in types],
             main=name == main,
             minimum_role=minimum_role,
+            **display.get(name, {}),
         )
         for uid, name, listed, owner, types, minimum_role in rows
     ]
@@ -140,8 +156,13 @@ async def directories(site: Annotated[object, Depends(require_types_editor)]) ->
 async def update_directory(
     uid: str,
     body: DirectorySettingsUpdate,
-    site: Annotated[object, Depends(require_superuser)],
+    caller: Annotated[tuple, Depends(require_settings_editor)],
 ) -> DirectorySettings:
+    site, role = caller
+    # The whole request is refused, not just its superuser part: a 200 for a
+    # request only partly carried out would hide the half that was dropped.
+    if role not in OWNER_SWITCH_ROLES and (body.list_owner_entry is not None or body.minimum_role is not None):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
     name, names = await _one_of_this_site(uid, site)
     if body.minimum_role is not None and name == await _main_name(site):
         raise HTTPException(
@@ -160,6 +181,15 @@ async def update_directory(
     if body.minimum_role is not None:
         rows, _ = await adb.cypher_query(SIBLINGS, {"name": name}, resolve_objects=False)
         cache.delete_many([directory_access_key(own, name) for own in {name, *(r[0] for r in rows)}])
+    display = {
+        field: value
+        for field, value in (("card_address", body.card_address), ("list_navigation", body.list_navigation))
+        if value is not None
+    }
+    if display:
+        from directory.models import Directory, Setting
+        # The row may be missing on a directory made in Neo4j first.
+        await Setting.objects.aupdate_or_create(directory=await Directory.objects.aget(name=name), defaults=display)
     return await _settings_of(name, names, site)
 
 

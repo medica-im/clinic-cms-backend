@@ -5,6 +5,46 @@ from pydantic import BaseModel
 # The roles of directory.models Directory.minimum_role, least first.
 MinimumRole = Literal["anonymous", "staff", "administrator", "superuser"]
 
+# What a card in the list shows of an entry's place (directory.models Setting.card_address).
+CardAddress = Literal["link", "address"]
+
+
+class DirectoryInputField(BaseModel):
+    """Which selectors the directory offers; null: not decided."""
+    category: bool | None
+    commune: bool | None
+    department: bool | None
+    facility: bool | None
+    geocoder: bool | None
+    organization: bool | None
+    search: bool | None
+    situation: bool | None
+    tag: bool | None
+
+
+class DirectorySetting(BaseModel):
+    sort_category_display: str
+    display_facility_organization: bool | None
+    display_association: bool
+    card_address: CardAddress
+    list_navigation: bool
+    type_slug: bool
+    path: str
+
+
+class Directory(BaseModel):
+    """A directory as every page reads it (GET /directory), the site's own or a sibling."""
+    name: str
+    display_name: str
+    presentation: str
+    slug: str | None
+    postal_codes: list[str] | None
+    inputField: DirectoryInputField | None
+    setting: DirectorySetting | None
+    department_default: bool
+    commune_default: bool
+
+
 class AvailableDirectory(BaseModel):
     name: str
     display_name: str
@@ -33,12 +73,17 @@ class DirectorySettings(BaseModel):
     main: bool = False
     # The least role that may list it when reached as a sibling (?directory=).
     minimum_role: MinimumRole = "anonymous"
+    # How its cards show an entry's place, and whether the full address carries map buttons.
+    card_address: CardAddress = "link"
+    list_navigation: bool = False
 
 
 class DirectorySettingsUpdate(BaseModel):
     """Only the fields sent are changed."""
     list_owner_entry: bool | None = None
     minimum_role: MinimumRole | None = None
+    card_address: CardAddress | None = None
+    list_navigation: bool | None = None
 
 
 class OfferedEffectorTypePost(BaseModel):

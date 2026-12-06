@@ -104,6 +104,7 @@ class SettingAdmin(admin.ModelAdmin):
         'sort_category',
         'display_facility_organization',
         'display_association',
+        'card_address',
         'list_navigation',
         'type_slug',
         'path',

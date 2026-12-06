@@ -291,9 +291,21 @@ class Setting(models.Model):
         default=False,
         help_text="Display association page."
     )
+    LINK = "link"
+    ADDRESS = "address"
+    CARD_ADDRESS_CHOICES = [
+        (LINK, "link"),
+        (ADDRESS, "address"),
+    ]
+    card_address = models.CharField(
+        max_length=7,
+        choices=CARD_ADDRESS_CHOICES,
+        default=LINK,
+        help_text="What a card in the directory listing shows of the entry's place: a link to its facility or its full address."
+    )
     list_navigation = models.BooleanField(
         default=False,
-        help_text="Display navigation links in the directory listing."
+        help_text="Display navigation links (OSM, Google Maps) on the full address of a card."
     )
     type_slug = models.BooleanField(
         default=False,
