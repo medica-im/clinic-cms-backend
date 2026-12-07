@@ -57,6 +57,7 @@ async def get_directory(
             display_association=setting.display_association,
             card_address=setting.card_address,
             list_navigation=setting.list_navigation,
+            card_name_and_label=setting.card_name_and_label,
             type_slug=setting.type_slug,
             path=setting.path,
         ) if setting else None,

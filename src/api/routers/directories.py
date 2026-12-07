@@ -108,10 +108,10 @@ async def _card_display(names) -> dict[str, dict]:
     """name -> its display settings; a directory with no Setting row is not in it, so DirectorySettings' defaults apply."""
     from directory.models import Setting
     rows = Setting.objects.filter(directory__name__in=list(names)).values_list(
-        "directory__name", "card_address", "list_navigation")
+        "directory__name", "card_address", "list_navigation", "card_name_and_label")
     return {
-        name: {"card_address": card_address, "list_navigation": navigation}
-        async for name, card_address, navigation in rows
+        name: {"card_address": card_address, "list_navigation": navigation, "card_name_and_label": both}
+        async for name, card_address, navigation, both in rows
     }
 
 
@@ -186,7 +186,11 @@ async def update_directory(
         cache.delete_many([directory_access_key(own, name) for own in {name, *(r[0] for r in rows)}])
     display = {
         field: value
-        for field, value in (("card_address", body.card_address), ("list_navigation", body.list_navigation))
+        for field, value in (
+            ("card_address", body.card_address),
+            ("list_navigation", body.list_navigation),
+            ("card_name_and_label", body.card_name_and_label),
+        )
         if value is not None
     }
     if display:

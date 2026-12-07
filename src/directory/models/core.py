@@ -307,6 +307,10 @@ class Setting(models.Model):
         default=False,
         help_text="Display navigation links (OSM, Google Maps) on the full address of a card."
     )
+    card_name_and_label = models.BooleanField(
+        default=False,
+        help_text="A card shows an entry's label as its title, with the full name smaller underneath, when both exist and differ. Off: the label replaces a name over 30 characters."
+    )
     type_slug = models.BooleanField(
         default=False,
         help_text="Use effector type slug in addressbook URL."

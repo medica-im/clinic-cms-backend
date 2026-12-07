@@ -28,6 +28,7 @@ class DirectorySetting(BaseModel):
     display_association: bool
     card_address: CardAddress
     list_navigation: bool
+    card_name_and_label: bool
     type_slug: bool
     path: str
 
@@ -79,6 +80,8 @@ class DirectorySettings(BaseModel):
     # How its cards show an entry's place, and whether the full address carries map buttons.
     card_address: CardAddress = "link"
     list_navigation: bool = False
+    # Whether a card titles an entry with its label and shows the full name under it, or only swaps a long name for its label.
+    card_name_and_label: bool = False
 
 
 class DirectorySettingsUpdate(BaseModel):
@@ -87,6 +90,7 @@ class DirectorySettingsUpdate(BaseModel):
     minimum_role: MinimumRole | None = None
     card_address: CardAddress | None = None
     list_navigation: bool | None = None
+    card_name_and_label: bool | None = None
     # Sent blank or null: removed.
     title: str | None = Field(default=None, max_length=120)
 

@@ -142,3 +142,58 @@ class TestWhatItChanges:
                            {"card_address": "address"})
 
         assert r.status_code == 404
+
+
+class TestNameAndLabel:
+    """`Setting.card_name_and_label`: the card titles an entry with its label and shows the full name under it, when both exist and differ.
+
+    Off, a card keeps its old rule: the label stands in for a name over 30 characters.
+    """
+
+    @pytest.mark.parametrize("role", ["administrator", "superuser"])
+    async def test_administrators_and_superusers_change_it(self, client, patch_jwt, jwt_administrator, directory, role):
+        from directory.models import Setting
+
+        r = await patch_as(client, patch_jwt, jwt_administrator, role, directory, {"card_name_and_label": True})
+
+        assert r.status_code == 200
+        assert r.json()["card_name_and_label"] is True
+        assert (await Setting.objects.aget(directory__name=DIRECTORY)).card_name_and_label is True
+
+    @pytest.mark.parametrize("role", ["staff", "registered"])
+    async def test_nobody_below_is_refused(self, client, patch_jwt, jwt_administrator, directory, role):
+        from directory.models import Setting
+
+        r = await patch_as(client, patch_jwt, jwt_administrator, role, directory, {"card_name_and_label": True})
+
+        assert r.status_code == 403
+        assert (await Setting.objects.aget(directory__name=DIRECTORY)).card_name_and_label is False
+
+    async def test_it_starts_off(self, client, patch_jwt, jwt_administrator, directory):
+        with patch_jwt(jwt_administrator), mock_role("administrator"):
+            r = await client.get("/directories")
+
+        assert {d["name"]: d for d in r.json()}[DIRECTORY]["card_name_and_label"] is False
+
+    async def test_it_leaves_the_address_settings_alone(self, client, patch_jwt, jwt_administrator, directory):
+        await patch_as(client, patch_jwt, jwt_administrator, "administrator", directory, {"card_address": "address"})
+        await patch_as(client, patch_jwt, jwt_administrator, "administrator", directory, {"card_name_and_label": True})
+
+        assert await stored() == ("address", False)
+
+    async def test_the_site_reads_it_back_from_the_directory_endpoint(self, client, patch_jwt, jwt_administrator, directory):
+        await patch_as(client, patch_jwt, jwt_administrator, "administrator", directory, {"card_name_and_label": True})
+
+        r = await client.get("/directory", params={"directory": DIRECTORY})
+
+        assert r.json()["setting"]["card_name_and_label"] is True
+
+    async def test_a_directory_without_a_setting_row_gets_one(self, client, patch_jwt, jwt_administrator, directory):
+        from directory.models import Setting
+
+        await Setting.objects.filter(directory__name=DIRECTORY).adelete()
+
+        r = await patch_as(client, patch_jwt, jwt_administrator, "administrator", directory, {"card_name_and_label": True})
+
+        assert r.status_code == 200
+        assert (await Setting.objects.aget(directory__name=DIRECTORY)).card_name_and_label is True

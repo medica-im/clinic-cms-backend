@@ -94,6 +94,7 @@ class TestTheDirectoryOfTheSite:
                 "display_association": True,
                 "list_navigation": False,
                 "card_address": "link",
+                "card_name_and_label": False,
                 "type_slug": True,
                 "path": "/annuaire",
             },

@@ -106,6 +106,7 @@ class SettingAdmin(admin.ModelAdmin):
         'display_association',
         'card_address',
         'list_navigation',
+        'card_name_and_label',
         'type_slug',
         'path',
     )
