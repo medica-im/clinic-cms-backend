@@ -31,7 +31,7 @@ DIR = f"{TAG}-dir"
 
 def snapshot(**over):
     return DirectorySnapshot(**{"lists_needs": [], "offered_types": [], "list_owner_entry": True,
-                                "minimum_role": "anonymous", **over})
+                                "minimum_role": "anonymous", "facet_selectors": [], **over})
 
 
 class TestDifferences:
@@ -46,7 +46,8 @@ class TestDifferences:
         [d] = ds.differences(snapshot(offered_types=["CMP"]), snapshot(), {})
         assert (d.key, d.applied_by_default) == ("offered_types", True)
 
-    @pytest.mark.parametrize("over", [{"list_owner_entry": False}, {"minimum_role": "staff"}])
+    @pytest.mark.parametrize(
+        "over", [{"list_owner_entry": False}, {"minimum_role": "staff"}, {"facet_selectors": ["free"]}])
     def test_access_and_display_choices_wait_for_a_tick(self, over):
         [d] = ds.differences(snapshot(**over), snapshot(), {})
         assert d.applied_by_default is False
@@ -91,7 +92,8 @@ async def _set(**over):
 @pytest.mark.asyncio(loop_scope="session")
 class TestReadAndApply:
     async def test_an_untouched_directory_reads_as_the_defaults(self, graph):
-        await adb.cypher_query("MATCH (d:Directory {name:$d}) REMOVE d.list_owner_entry, d.minimum_role", {"d": DIR})
+        await adb.cypher_query(
+            "MATCH (d:Directory {name:$d}) REMOVE d.list_owner_entry, d.minimum_role, d.facet_selectors", {"d": DIR})
         assert await ds.read(DIR) == snapshot()
 
     async def test_the_listed_needs_become_the_sources(self, graph):
@@ -122,6 +124,21 @@ class TestReadAndApply:
     async def test_the_minimum_role_is_applied_when_chosen(self, graph):
         await _set(minimum_role="staff")
         assert (await ds.read(DIR)).minimum_role == "staff"
+
+    async def test_the_facet_selectors_are_applied_when_chosen(self, graph):
+        await _set(facet_selectors=["free", "anonymous"])
+        assert (await ds.read(DIR)).facet_selectors == ["free", "anonymous"]
+
+    async def test_an_empty_list_turns_them_all_off(self, graph):
+        await _set(facet_selectors=["free"])
+        await _set(facet_selectors=[])
+        assert (await ds.read(DIR)).facet_selectors == []
+
+    async def test_they_wait_for_a_tick(self, graph):
+        await _set(facet_selectors=[])
+        await ds.apply(DIR, snapshot(facet_selectors=["age"], minimum_role="staff"), ["minimum_role"], main=False)
+        assert (await ds.read(DIR)).facet_selectors == []
+        await _set(minimum_role="anonymous")
 
     async def test_a_sites_own_directory_stays_public(self, graph):
         """Like the directories page's 409: the site's own directory is public by definition."""

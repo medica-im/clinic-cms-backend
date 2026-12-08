@@ -5,10 +5,11 @@ See tests/api/test_clone_directory_settings.py.
 from neomodel import adb
 
 from api.types.clone import DirectorySnapshot, SettingDifference
+from directory.facet_selectors import facet_selectors_of, set_facet_selectors
 
 #: Applied unless unticked: they decide what the directory shows.
 DEFAULT_APPLIED = frozenset({"lists_needs", "offered_types"})
-KEYS = ("lists_needs", "offered_types", "list_owner_entry", "minimum_role")
+KEYS = ("lists_needs", "offered_types", "list_owner_entry", "minimum_role", "facet_selectors")
 
 READ = """
 MATCH (d:Directory {name: $name})
@@ -31,7 +32,8 @@ async def read(name: str) -> DirectorySnapshot | None:
         return None
     needs, types, listed, role = rows[0]
     return DirectorySnapshot(lists_needs=sorted(needs), offered_types=sorted(types),
-                             list_owner_entry=listed, minimum_role=role)
+                             list_owner_entry=listed, minimum_role=role,
+                             facet_selectors=await facet_selectors_of(name))
 
 
 async def unknown_here(source: DirectorySnapshot) -> dict[str, list[str]]:
@@ -86,4 +88,6 @@ async def apply(name: str, source: DirectorySnapshot, keys: list[str], *, main: 
         else:
             await adb.cypher_query("MATCH (d:Directory {name: $name}) SET d.minimum_role = $v",
                                    {"name": name, "v": source.minimum_role})
+    if "facet_selectors" in keys:
+        await set_facet_selectors(name, source.facet_selectors)
     return warnings
