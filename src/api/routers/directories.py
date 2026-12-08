@@ -17,6 +17,7 @@ from api.utils import clear_cache, get_site_from_request
 from api.neo4j_auth import get_neo4j_role
 from api.auth import JWT
 from directory.offered_types import offer, withdraw, withdraw_all
+from directory.facet_selectors import facet_selectors, set_facet_selectors
 from directory.title import set_title, titles
 
 logger = logging.getLogger(__name__)
@@ -119,6 +120,7 @@ async def _settings(names: dict[str, str], site) -> list[DirectorySettings]:
     main = await _main_name(site)
     display = await _card_display(names)
     titled = await titles(names)
+    selectors = await facet_selectors(names)
     rows, _ = await adb.cypher_query(DIRECTORIES_QUERY, {"names": list(names)}, resolve_objects=False)
     return [
         DirectorySettings(
@@ -131,6 +133,7 @@ async def _settings(names: dict[str, str], site) -> list[DirectorySettings]:
             effector_types=[OfferedEffectorType(**t) for t in types],
             main=name == main,
             minimum_role=minimum_role,
+            facet_selectors=selectors.get(name, []),
             **display.get(name, {}),
         )
         for uid, name, listed, owner, types, minimum_role in rows
@@ -199,6 +202,8 @@ async def update_directory(
         await Setting.objects.aupdate_or_create(directory=await Directory.objects.aget(name=name), defaults=display)
     if "title" in body.model_fields_set:
         await set_title(name, (body.title or "").strip() or None)
+    if body.facet_selectors is not None:
+        await set_facet_selectors(name, body.facet_selectors)
     return await _settings_of(name, names, site)
 
 

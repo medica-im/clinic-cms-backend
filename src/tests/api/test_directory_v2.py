@@ -100,6 +100,7 @@ class TestTheDirectoryOfTheSite:
             },
             "department_default": True,
             "commune_default": False,
+            "facet_selectors": [],
         }
 
     async def test_the_sort_is_named_not_coded(self, client, make_directory):

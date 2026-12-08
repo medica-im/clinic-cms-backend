@@ -8,6 +8,7 @@ from api.neo4j_auth import get_neo4j_role, normalize_neo4j_role
 from api.serializers.allentries import may_list, resolve_directory
 from api.types.directory import Directory as DirectoryOut, DirectoryInputField, DirectorySetting
 from directory.models import Directory
+from directory.facet_selectors import facet_selectors_of
 from directory.title import title_of
 
 router = APIRouter()
@@ -63,4 +64,5 @@ async def get_directory(
         ) if setting else None,
         department_default=row.department_default,
         commune_default=row.commune_default,
+        facet_selectors=await facet_selectors_of(row.name),
     )

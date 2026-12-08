@@ -8,6 +8,9 @@ MinimumRole = Literal["anonymous", "staff", "administrator", "superuser"]
 # What a card in the list shows of an entry's place (directory.models Setting.card_address).
 CardAddress = Literal["link", "address"]
 
+# The selectors over who an entry is for and who may contact it (directory/facet_selectors.py).
+FacetSelector = Literal["age", "access", "care_levels", "audiences", "free", "anonymous"]
+
 
 class DirectoryInputField(BaseModel):
     """Which selectors the directory offers; null: not decided."""
@@ -46,6 +49,8 @@ class Directory(BaseModel):
     setting: DirectorySetting | None
     department_default: bool
     commune_default: bool
+    # The facet selectors its list offers; none until someone enables them.
+    facet_selectors: list[FacetSelector] = []
 
 
 class AvailableDirectory(BaseModel):
@@ -82,6 +87,8 @@ class DirectorySettings(BaseModel):
     list_navigation: bool = False
     # Whether a card titles an entry with its label and shows the full name under it, or only swaps a long name for its label.
     card_name_and_label: bool = False
+    # The facet selectors its list offers; none until someone enables them.
+    facet_selectors: list[FacetSelector] = []
 
 
 class DirectorySettingsUpdate(BaseModel):
@@ -91,6 +98,8 @@ class DirectorySettingsUpdate(BaseModel):
     card_address: CardAddress | None = None
     list_navigation: bool | None = None
     card_name_and_label: bool | None = None
+    # The whole list, in any order: an empty one turns them all off.
+    facet_selectors: list[FacetSelector] | None = None
     # Sent blank or null: removed.
     title: str | None = Field(default=None, max_length=120)
 
