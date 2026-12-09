@@ -6,6 +6,8 @@
 #
 agent-detector==2.0.0
     # via fastapi-cloud-cli
+altcha==2.5.0
+    # via -r requirements/fastapi.in
 annotated-doc==0.0.7
     # via
     #   fastapi

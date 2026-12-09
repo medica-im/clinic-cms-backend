@@ -312,6 +312,12 @@ CACHES = {
     }
 }
 
+# ALTCHA proof of work (api/altcha.py). An empty secret makes the challenge and
+# verify endpoints raise instead of letting every visitor through.
+ALTCHA_HMAC_SECRET = config('ALTCHA_HMAC_SECRET', default='')
+ALTCHA_COST = config('ALTCHA_COST', cast=int, default=5000)
+ALTCHA_TTL_SECONDS = config('ALTCHA_TTL_SECONDS', cast=int, default=600)
+
 # Email: Django's own mail (error reports to ADMINS) goes through Mailgun,
 # configured after the MAILGUN_* settings below. No SMTP.
 
