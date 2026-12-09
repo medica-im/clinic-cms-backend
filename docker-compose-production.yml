@@ -38,7 +38,7 @@ services:
       start_period: 10s
   redis:
     restart: always
-    image: redis:8
+    image: redis:8.12.1
     sysctls:
       net.core.somaxconn: 1024
     healthcheck:
@@ -107,7 +107,7 @@ services:
     ports:
       - "127.0.0.1:${FASTAPI_PORT}:80"
   neo4j:
-    image: neo4j:5.26.33-enterprise-trixie
+    image: neo4j:5.26.35-enterprise-trixie
     restart: always
     # Docker's 10 s default can cut a shutdown checkpoint short.
     stop_grace_period: 60s
@@ -145,7 +145,7 @@ services:
     # broker stays down after a reboot and celery waits on a broker that is
     # never coming back.
     restart: always
-    image: rabbitmq:4-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
