@@ -166,8 +166,9 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
-    volumes:
-      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    configs:
+      - source: rabbitmq_conf
+        target: /etc/rabbitmq/rabbitmq.conf
     ports:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     healthcheck:
@@ -202,3 +203,10 @@ services:
       timeout: 10s
       retries: 10
       start_period: 30s
+
+configs:
+  # Same line as docker-compose-production.yml's: RabbitMQ 4 refuses celery's
+  # transient non-exclusive queues without it.
+  rabbitmq_conf:
+    content: |
+      deprecated_features.permit.transient_nonexcl_queues = true

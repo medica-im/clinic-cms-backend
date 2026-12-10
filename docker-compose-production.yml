@@ -149,8 +149,9 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
-    volumes:
-      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    configs:
+      - source: rabbitmq_conf
+        target: /etc/rabbitmq/rabbitmq.conf
     ports:
       # Reach the management UI through an SSH tunnel:
       #   ssh -L 15672:127.0.0.1:15672 root@<server>
@@ -195,3 +196,12 @@ services:
       timeout: 10s
       retries: 10
       start_period: 30s
+
+configs:
+  # Inline, not a file of this repository: servers hold the compose file and
+  # the .env only, so a bind-mounted file would have to be copied beside it.
+  # Without this line RabbitMQ 4 refuses celery's transient non-exclusive
+  # queues ("Feature `transient_nonexcl_queues` is deprecated").
+  rabbitmq_conf:
+    content: |
+      deprecated_features.permit.transient_nonexcl_queues = true
