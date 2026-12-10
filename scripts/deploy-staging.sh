@@ -5,11 +5,11 @@ usage() {
     cat <<USAGE
 Usage: $(basename "$0") [-h] [-v]
 
-Deploy the backend to the staging server: puts the latest compose file
-there (pulls the code where the directory is a checkout, copies the file
-with infra's push-backend-compose.sh where it is not), pulls the latest
-production image from GHCR, and restarts the docker compose stack over
-SSH. Does not build the backend image.
+Deploy the backend to the staging server: copies the latest compose file
+there with infra's push-backend-compose.sh, pulls the latest production
+image from GHCR, and restarts the docker compose stack over SSH. Does not
+build the backend image. A server's directory holds the compose file and
+the .env, never a git clone.
 
 The database image is only rebuilt when the postgres:14 base image
 has actually been updated upstream, so unchanged deploys leave every
@@ -27,7 +27,7 @@ Environment variables:
                 the alias defined and a key that reaches it.
   PROJECT_DIR   Remote project directory (default: /opt/backend)
   COMPOSE_FILE  Compose file to use (default: docker-compose-production.yml)
-  GIT_BRANCH    Branch to pull, or to take the compose file from (default: main)
+  GIT_BRANCH    Branch to take the compose file from (default: main)
   INFRA_DIR     The infra repository (default: ../../infra from this script)
 USAGE
 }
@@ -63,28 +63,21 @@ GIT_BRANCH="${GIT_BRANCH:-main}"
 
 SECONDS=0
 
-# A server that is not a checkout holds a copy of the compose file, which a
-# change here reaches only if it is copied: the pins of redis, neo4j and
-# rabbitmq sat in this repository for a day without arriving. infra's script
-# shows the difference, keeps the old file, and has Compose check the new one
-# against the server's .env before it stays; it copies nothing that is equal.
+# A server holds a copy of the compose file, which a change here reaches only
+# if it is copied: the pins of redis, neo4j and rabbitmq sat in this repository
+# for a day without arriving. infra's script shows the difference, keeps the old
+# file, and has Compose check the new one against the server's .env before it
+# stays; it copies nothing that is equal, and refuses a directory that is a git
+# clone.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA_DIR="${INFRA_DIR:-$HERE/../../infra}"
-checkout=0
-ssh -nT "$HOST" "test -d '$PROJECT_DIR/.git'" || checkout=$?
-if (( checkout == 255 )); then
-    echo "error: cannot reach $HOST" >&2
+push="$INFRA_DIR/scripts/push-backend-compose.sh"
+if [[ ! -x "$push" ]]; then
+    echo "error: $push not found; set INFRA_DIR to the infra repository" >&2
     exit 1
 fi
-if (( checkout != 0 )); then
-    push="$INFRA_DIR/scripts/push-backend-compose.sh"
-    if [[ ! -x "$push" ]]; then
-        echo "error: $push not found; set INFRA_DIR to the infra repository" >&2
-        exit 1
-    fi
-    echo "==> Copying the compose file ($GIT_BRANCH)..."
-    BACKEND_REPO="$HERE/.." BACKEND_DIR="$PROJECT_DIR" "$push" -y "$HOST" "$GIT_BRANCH"
-fi
+echo "==> Copying the compose file ($GIT_BRANCH)..."
+BACKEND_REPO="$HERE/.." BACKEND_DIR="$PROJECT_DIR" "$push" -y "$HOST" "$GIT_BRANCH"
 
 PULL_QUIET_FLAG="--quiet"
 if [[ "$VERBOSE" -eq 1 ]]; then
@@ -94,17 +87,6 @@ fi
 ssh "$HOST" bash -s <<EOF
 set -euo pipefail
 cd "$PROJECT_DIR"
-
-# Only where the deploy directory is still a checkout. The new staging server
-# holds just the compose file and the .env — nothing there is built from
-# source, so there is no repository to pull and this would abort the deploy on
-# a server that is working exactly as intended.
-if [[ -d .git ]]; then
-    echo "==> Pulling repo ($GIT_BRANCH)..."
-    git pull origin "$GIT_BRANCH"
-else
-    echo "==> No checkout here; the compose file was copied above"
-fi
 
 echo "==> Pulling latest image..."
 # Not the database: infra's postgres-image-update timer pulls that one, with a

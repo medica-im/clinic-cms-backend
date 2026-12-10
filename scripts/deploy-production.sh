@@ -42,7 +42,7 @@ usage() {
 Usage: $(basename "$0") [-h] [-v] [-y]
 
 Deploy the backend to every production machine: the annuaire and the sandbox.
-Pulls the latest code and image and restarts the stack over SSH, exactly as
+Copies the latest compose file, pulls the latest image and restarts the stack over SSH, exactly as
 deploy-staging.sh does — this only points it at production and asks first.
 
 Options:
@@ -54,7 +54,7 @@ Environment variables:
   HOST          Deploy to this one machine instead of all of them
   PROJECT_DIR   Remote project directory for that machine (default: /opt/backend)
   COMPOSE_FILE  Compose file to use (default: $COMPOSE_FILE)
-  GIT_BRANCH    Branch to pull (default: $GIT_BRANCH)
+  GIT_BRANCH    Branch to take the compose file from (default: $GIT_BRANCH)
 USAGE
 }
 
