@@ -4,7 +4,7 @@ The library was removed in 77f9c66, but removing an app from INSTALLED_APPS
 does not remove its tables: its migrations never run again, so nothing ever
 drops them. On production that left 406k expired refresh tokens, 216 MB of a
 256 MB database, plus the app's django_migrations, content type and permission
-rows. See tests/test_token_blacklist_is_dropped.py.
+rows.
 
 Raw SQL because Django no longer knows these models. Every statement matches
 nothing on a database that never had the app, so this is a no-op there.

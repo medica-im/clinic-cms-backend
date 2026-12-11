@@ -4,7 +4,7 @@ Wagtail was removed in 16a2c04, along with cms, whose page models extended
 Wagtail's. Removing an app does not remove its tables, so 42 tables stayed,
 with the apps' django_migrations, content type and permission rows, Wagtail's
 default Moderators and Editors groups, and taggit links to its images and
-documents. See tests/test_wagtail_is_dropped.py.
+documents.
 
 The tables are found by app label prefix rather than listed, since databases
 that went through different Wagtail versions hold different tables. They are
