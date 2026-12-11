@@ -58,6 +58,7 @@ apps.populate(installed_apps=[
     'nlp',
     'auditor',
     'mailer',
+    'messaging',
     'opengraph',
 ])
 # Make sure the above apps were loaded
