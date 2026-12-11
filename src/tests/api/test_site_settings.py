@@ -12,7 +12,7 @@ import pytest
 from messaging import inboxes
 from messaging.inboxes import Inbox, Member, Reader, SiteSettings
 
-pytestmark = [pytest.mark.no_db, pytest.mark.asyncio]
+pytestmark = pytest.mark.asyncio
 
 SITE_INBOX = Inbox(uid="i1", kind="site", enabled=True, audience="public", org_uid="org")
 

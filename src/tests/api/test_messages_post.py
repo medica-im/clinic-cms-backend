@@ -14,7 +14,7 @@ from messaging import intake
 from messaging.contact import Problem
 from messaging.intake import Refused
 
-pytestmark = [pytest.mark.no_db, pytest.mark.asyncio]
+pytestmark = pytest.mark.asyncio
 
 BODY = {
     "inbox_uid": "i1",

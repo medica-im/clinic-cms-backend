@@ -16,7 +16,7 @@ from messaging import inboxes, store
 from messaging.inboxes import Inbox, Reader
 from messaging.store import Message
 
-pytestmark = [pytest.mark.no_db, pytest.mark.asyncio]
+pytestmark = pytest.mark.asyncio
 
 INBOX = Inbox(uid="i1", kind="site", enabled=True, audience="public", org_uid="org")
 UID = uuid.uuid4()
