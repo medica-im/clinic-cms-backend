@@ -18,7 +18,6 @@ from django.urls import include, path, re_path
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/v1/directory/', include('directory.urls', namespace='directory')),
     path('api/v1/heatwave/', include('heatwave.urls', namespace='heatwave')),
 ]
 
