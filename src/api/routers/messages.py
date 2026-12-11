@@ -4,7 +4,7 @@ messaging.intake decides what becomes of a submitted message. Reading is
 decided by the inbox's readers alone: no role reads an inbox it does not name.
 """
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -37,6 +37,10 @@ class InboxSummary(BaseModel):
     with_body: bool
 
 
+class Reply(BaseModel):
+    body: str
+
+
 class WithBody(BaseModel):
     with_body: bool
 
@@ -50,6 +54,25 @@ async def caller(request: Request, jwt: dict | None) -> tuple[str | None, str | 
     return role, user.uid if user else None
 
 
+@dataclass(frozen=True)
+class Sender:
+    """Who is posting, and through which site: what the form's own fields never decide."""
+    role: str | None
+    user_uid: str | None
+    name: str | None
+    site: str
+
+
+async def sender(request: Request, jwt: dict | None) -> Sender:
+    site = await get_site_from_request(request)
+    if not jwt:
+        return Sender(role=None, user_uid=None, name=None, site=site.domain)
+    user = await get_neo4j_user(jwt)
+    if user is None:
+        return Sender(role=None, user_uid=None, name=None, site=site.domain)
+    return Sender(role=await get_neo4j_role(jwt, site), user_uid=user.uid, name=user.name, site=site.domain)
+
+
 @router.post("/messages", status_code=status.HTTP_202_ACCEPTED)
 async def post_message(
     submission: Submission,
@@ -57,9 +80,16 @@ async def post_message(
     jwt: Annotated[dict | None, Depends(check_cookie_jwt)],
 ) -> Accepted:
     """The same 202 whether the message was delivered, quarantined or dropped."""
-    role, user_uid = await caller(request, jwt)
+    who = await sender(request, jwt)
     try:
-        await intake.receive(submission, ip=request.client.host, user_uid=user_uid, role=role)
+        await intake.receive(
+            submission,
+            ip=request.client.host,
+            user_uid=who.user_uid,
+            role=who.role,
+            user_name=who.name,
+            site=who.site,
+        )
     except Refused as refused:
         raise HTTPException(
             refused.status,
@@ -114,6 +144,20 @@ async def mark_spam(uid: uuid.UUID, request: Request, jwt: Jwt) -> Response:
     """Blocks its sender for this inbox and deletes it."""
     await _readable_message(uid, request, jwt)
     await store.mark_spam(uid)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/messages/{uid}/reply", status_code=status.HTTP_204_NO_CONTENT)
+async def reply_to_message(uid: uuid.UUID, reply: Reply, request: Request, jwt: Jwt) -> Response:
+    """Answers a signed-in sender in their own inbox, from the reader who answers."""
+    await _readable_message(uid, request, jwt)
+    who = await sender(request, jwt)
+    try:
+        await intake.reply(
+            uid, reply.body, reader_uid=who.user_uid, reader_role=who.role, reader_name=who.name, site=who.site
+        )
+    except Refused as refused:
+        raise HTTPException(refused.status, detail={"code": refused.code, "problems": []})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

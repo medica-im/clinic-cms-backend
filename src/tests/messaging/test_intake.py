@@ -40,6 +40,15 @@ def world(monkeypatch):
     async def fake_allow(key, *, limit, window_seconds):
         return state["allowed"]
 
+    async def fake_settings(org_uid):
+        return state["settings"]
+
+    async def fake_entry_origin(inbox_uid):
+        return {"effector": "Marie Durand", "type": "médecin généraliste", "facility": "MSP de Vedène"}
+
+    state["settings"] = inboxes.SiteSettings(entry_forms=True, user_inbox=True)
+    monkeypatch.setattr(inboxes, "site_settings", fake_settings)
+    monkeypatch.setattr(inboxes, "entry_origin", fake_entry_origin)
     monkeypatch.setattr(inboxes, "inbox", fake_inbox)
     monkeypatch.setattr(bridges, "altcha_verify", fake_altcha)
     monkeypatch.setattr(ratelimit, "allow", fake_allow)
@@ -53,6 +62,7 @@ def world(monkeypatch):
 def _sub(**overrides) -> Submission:
     fields = dict(
         inbox_uid="i1",
+        name="Jean Dupont",
         email="jean@example.org",
         phone=None,
         body="Bonjour, une question.",
@@ -111,10 +121,39 @@ async def test_the_readers_are_notified_of_a_stored_message_only(world):
     assert world["notified"] == [uid]
 
 
-async def test_a_signed_in_sender_is_recorded(world):
-    await receive(_sub(), ip=IP, user_uid="u1", role="staff")
+async def test_a_message_records_the_form_and_the_site_it_came_through(world):
+    await receive(_sub(), ip=IP, user_uid=None, role=None, site="msp.example")
 
-    assert (await _stored())[0].sender_user_uid == "u1"
+    (message,) = await _stored()
+    assert (message.origin_kind, message.origin) == ("site", {"site": "msp.example"})
+
+
+async def test_a_signed_in_sender_is_named_by_their_session_not_the_form(world):
+    await receive(_sub(name="Dr Faux"), ip=IP, user_uid="u1", role="staff", user_name="Marie Durand")
+
+    (message,) = await _stored()
+    assert (message.sender_user_uid, message.sender_role, message.sender_name) == ("u1", "staff", "Marie Durand")
+
+
+async def test_a_signed_out_sender_is_named_by_what_they_typed_cleaned(world):
+    await receive(_sub(name="  Jean‮ \n Dupont "), ip=IP, user_uid=None, role=None)
+
+    (message,) = await _stored()
+    assert (message.sender_user_uid, message.sender_role, message.sender_name) == (None, None, "Jean Dupont")
+
+
+@pytest.mark.parametrize("name, code", [(None, "missing"), ("  ‮ ", "missing"), ("x" * 101, "too_long")])
+async def test_a_signed_out_sender_must_give_a_name_before_any_proof_of_work(world, name, code):
+    refused = await _refusal(_sub(name=name))
+
+    assert (refused.status, refused.code, refused.problems) == (422, "contact", [Problem("name", code)])
+    assert world["altcha_calls"] == 0
+
+
+async def test_a_missing_name_and_contact_are_told_together(world):
+    refused = await _refusal(_sub(name=None, email=None, phone=None))
+
+    assert refused.problems == [Problem("name", "missing"), Problem("contact", "missing")]
 
 
 @pytest.mark.parametrize("inbox_uid", ["unknown", "i1"])
@@ -147,6 +186,60 @@ async def test_the_inbox_audience_decides_who_may_write(world, audience, role, a
     else:
         refused = await _refusal(_sub(), role=role)
         assert (refused.status, refused.code) == (403, "audience")
+
+
+def _kind(world, kind, **overrides):
+    world["inbox"] = world["inbox"].model_copy(update={"kind": kind} | overrides)
+
+
+async def test_an_entry_message_records_whose_entry_it_was_written_to(world):
+    _kind(world, "entry")
+
+    await receive(_sub(), ip=IP, user_uid=None, role=None, site="msp.example")
+
+    (message,) = await _stored()
+    assert message.origin_kind == "entry"
+    assert message.origin == {
+        "site": "msp.example",
+        "effector": "Marie Durand",
+        "type": "médecin généraliste",
+        "facility": "MSP de Vedène",
+    }
+
+
+async def test_an_entry_form_is_closed_when_the_site_turned_entry_forms_off(world):
+    _kind(world, "entry")
+    world["settings"] = inboxes.SiteSettings(entry_forms=False, user_inbox=True)
+
+    refused = await _refusal(_sub())
+
+    assert (refused.status, refused.code) == (404, "inbox_closed")
+
+
+async def test_a_direct_message_needs_a_signed_in_sender(world):
+    _kind(world, "user")
+
+    refused = await _refusal(_sub())
+
+    assert (refused.status, refused.code) == (403, "audience")
+
+
+async def test_a_signed_in_user_may_send_a_direct_message(world):
+    _kind(world, "user")
+
+    await receive(_sub(), ip=IP, user_uid="u1", role="registered", user_name="Marie Durand")
+
+    (message,) = await _stored()
+    assert (message.origin_kind, message.sender_user_uid) == ("user", "u1")
+
+
+async def test_direct_messages_are_closed_when_the_site_turned_them_off(world):
+    _kind(world, "user")
+    world["settings"] = inboxes.SiteSettings(entry_forms=True, user_inbox=False)
+
+    refused = await _refusal(_sub(), user_uid="u1", role="registered")
+
+    assert (refused.status, refused.code) == (404, "inbox_closed")
 
 
 @pytest.mark.parametrize("trap", [{"website": "http://spam.example"}, {"elapsed_ms": 900}])
@@ -219,3 +312,30 @@ async def test_a_message_full_of_links_is_quarantined(world):
     await receive(_sub(body=body), ip=IP, user_uid=None, role=None)
 
     assert (await _stored(quarantined=True))[0].quarantine_reason == "many_links"
+
+
+async def test_a_signed_in_sender_needs_no_email_or_phone_because_they_are_answered_in_the_app(world):
+    await receive(_sub(email=None, phone=None), ip=IP, user_uid="u1", role="staff", user_name="Marie Durand")
+
+    (message,) = await _stored()
+    assert (message.sender_user_uid, message.sender_email, message.sender_phone) == ("u1", None, None)
+
+
+async def test_a_contact_a_signed_in_sender_gives_is_still_checked(world):
+    refused = await _refusal(_sub(email=None, phone="123"), user_uid="u1", role="staff")
+
+    assert (refused.status, refused.problems) == (422, [Problem("phone", "invalid")])
+
+
+async def test_a_signed_in_sender_is_limited_by_their_account_since_they_have_no_address(world, monkeypatch):
+    keys = []
+
+    async def record(key, *, limit, window_seconds):
+        keys.append(key)
+        return True
+
+    monkeypatch.setattr(ratelimit, "allow", record)
+
+    await receive(_sub(email=None, phone=None), ip=IP, user_uid="u1", role="staff", user_name="Marie")
+
+    assert "sender:u1" in keys

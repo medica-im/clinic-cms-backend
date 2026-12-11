@@ -18,7 +18,16 @@ class Message(models.Model):
     uid = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     inbox_uid = models.CharField(max_length=64, db_index=True)
     org_uid = models.CharField(max_length=64)
+    # Where the message was sent from, as it was when it was sent: an entry can be
+    # renamed or deleted, and the message must still say where it came from.
+    # {site} for every kind; an entry adds {effector, type, facility}.
+    origin_kind = models.CharField(max_length=8, default="site")
+    origin = models.JSONField(default=dict)
     sender_user_uid = models.CharField(max_length=64, null=True, blank=True)
+    # The sender's role on the site at the time; null for someone signed out.
+    sender_role = models.CharField(max_length=16, null=True, blank=True)
+    # The account's name, or what a signed-out sender typed.
+    sender_name = models.CharField(max_length=100, null=True, blank=True)
     sender_email = models.CharField(max_length=254, null=True, blank=True)
     sender_phone = models.CharField(max_length=32, null=True, blank=True)
     body = models.TextField()
@@ -34,7 +43,7 @@ class Message(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(sender_email__isnull=False) | Q(sender_phone__isnull=False),
+                condition=Q(sender_email__isnull=False) | Q(sender_phone__isnull=False) | Q(sender_user_uid__isnull=False),
                 name="messaging_message_answerable",
             ),
         ]

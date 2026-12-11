@@ -5,11 +5,13 @@ pick who reads the contact inbox. The contact page learns only whether it may
 show a form to this visitor, and the inbox to post to when it may.
 """
 
+import uuid
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from messaging import inboxes
+from messaging import inboxes, store
 from messaging.inboxes import Inbox, Member, Reader, SiteSettings
 
 pytestmark = pytest.mark.asyncio
@@ -64,6 +66,37 @@ async def test_they_read_the_settings_with_the_contact_inbox_and_its_readers(ver
     }
 
 
+@pytest.mark.parametrize("role", [None, "registered", "staff"])
+async def test_the_message_metadata_is_for_administrators_and_superusers_only(versioned_client, site, role):
+    site["role"].return_value = role
+
+    assert (await versioned_client.get("/api/v2/site-messages")).status_code == 403
+
+
+@pytest.mark.parametrize("role", ["administrator", "superuser"])
+async def test_they_read_the_metadata_of_the_organizations_messages_never_their_content(versioned_client, site, role):
+    site["role"].return_value = role
+    row = store.Metadata(
+        uid=uuid.uuid4(),
+        inbox_uid="i1",
+        origin_kind="site",
+        origin={"site": "msp.example"},
+        status="new",
+        quarantine_reason=None,
+        signed_in=False,
+        sender_role=None,
+        link_count=0,
+        created_at=datetime(2026, 12, 11, tzinfo=timezone.utc),
+    )
+    with patch.object(store, "metadata", AsyncMock(return_value=[row])) as metadata:
+        response = await versioned_client.get("/api/v2/site-messages")
+
+    metadata.assert_awaited_once_with("org")
+    assert response.status_code == 200
+    (item,) = response.json()
+    assert not {"body", "sender_name", "sender_email", "sender_phone", "links"} & set(item)
+
+
 async def test_a_change_touches_only_what_it_names(versioned_client, site):
     await versioned_client.patch("/api/v2/site-settings", json={"retention_months": 6})
 
@@ -99,11 +132,11 @@ async def test_the_picker_searches_the_members(versioned_client, site):
 @pytest.mark.parametrize(
     "inbox, role, expected",
     [
-        (None, None, {"uid": None, "open": False}),
-        (SITE_INBOX.model_copy(update={"enabled": False}), None, {"uid": None, "open": False}),
-        (SITE_INBOX, None, {"uid": "i1", "open": True}),
-        (SITE_INBOX.model_copy(update={"audience": "staff"}), None, {"uid": None, "open": False}),
-        (SITE_INBOX.model_copy(update={"audience": "staff"}), "staff", {"uid": "i1", "open": True}),
+        (None, None, {"uid": None, "open": False, "retention_months": None}),
+        (SITE_INBOX.model_copy(update={"enabled": False}), None, {"uid": None, "open": False, "retention_months": None}),
+        (SITE_INBOX, None, {"uid": "i1", "open": True, "retention_months": 12}),
+        (SITE_INBOX.model_copy(update={"audience": "staff"}), None, {"uid": None, "open": False, "retention_months": None}),
+        (SITE_INBOX.model_copy(update={"audience": "staff"}), "staff", {"uid": "i1", "open": True, "retention_months": 12}),
     ],
 )
 async def test_the_contact_page_learns_whether_to_show_the_form(versioned_client, site, inbox, role, expected):

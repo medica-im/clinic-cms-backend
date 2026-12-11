@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from asgiref.sync import sync_to_async
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import BooleanField, Count, ExpressionWrapper, F, Func, IntegerField, Q
 from django.utils import timezone
 from pydantic import BaseModel
 
@@ -29,7 +29,11 @@ class StoredLink(BaseModel):
 class NewMessage(BaseModel):
     inbox_uid: str
     org_uid: str
+    origin_kind: Literal["site", "entry", "user"]
+    origin: dict[str, str]
     sender_user_uid: str | None
+    sender_role: str | None
+    sender_name: str | None
     sender_email: str | None
     sender_phone: str | None
     body: str
@@ -42,7 +46,11 @@ class Message(BaseModel):
     uid: uuid.UUID
     inbox_uid: str
     org_uid: str
+    origin_kind: Literal["site", "entry", "user"]
+    origin: dict[str, str]
     sender_user_uid: str | None
+    sender_role: str | None
+    sender_name: str | None
     sender_email: str | None
     sender_phone: str | None
     body: str
@@ -72,6 +80,40 @@ async def listing(inbox_uids: list[str], *, quarantined: bool = False, limit: in
     """The inboxes' messages, newest first; the quarantined ones only when asked for."""
     rows = _live().filter(inbox_uid__in=inbox_uids, quarantine_reason__isnull=not quarantined)
     return [Message.model_validate(row, from_attributes=True) async for row in rows.order_by("-created_at")[:limit]]
+
+
+class Metadata(BaseModel):
+    """What can be said of a message without saying what it holds: when, where from,
+    in what state, and whether its sender was signed in. No body, name, address,
+    number or link."""
+    uid: uuid.UUID
+    inbox_uid: str
+    origin_kind: Literal["site", "entry", "user"]
+    origin: dict[str, str]
+    status: Status
+    quarantine_reason: str | None
+    signed_in: bool
+    sender_role: str | None
+    link_count: int
+    created_at: datetime
+
+
+_METADATA_COLUMNS = ("uid", "inbox_uid", "origin_kind", "origin", "status", "quarantine_reason", "sender_role", "created_at")
+
+
+async def metadata(org_uid: str, *, limit: int = 500) -> list[Metadata]:
+    """The organization's messages, newest first, without any of their content."""
+    rows = (
+        _live()
+        .filter(org_uid=org_uid)
+        .annotate(
+            signed_in=ExpressionWrapper(Q(sender_user_uid__isnull=False), output_field=BooleanField()),
+            link_count=Func(F("links"), function="jsonb_array_length", output_field=IntegerField()),
+        )
+        .order_by("-created_at")
+        .values(*_METADATA_COLUMNS, "signed_in", "link_count")[:limit]
+    )
+    return [Metadata(**row) async for row in rows]
 
 
 async def set_status(uid: uuid.UUID, status: Status) -> None:

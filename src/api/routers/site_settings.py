@@ -13,7 +13,7 @@ from api.auth import check_cookie_jwt
 from api.neo4j_auth import get_neo4j_role
 from api.utils import get_site_from_request
 from facility.models import Organization
-from messaging import inboxes
+from messaging import inboxes, store
 from messaging.inboxes import Audience, Inbox, Member, Reader, SiteSettings
 from messaging.intake import may_write
 
@@ -45,6 +45,15 @@ class ContactInbox(BaseModel):
     """The inbox the contact form posts to, given only when this visitor may write to it."""
     uid: str | None
     open: bool
+    # How long the site keeps messages, which the form tells whoever writes.
+    retention_months: int | None = None
+
+
+@router.get("/site-messages")
+async def site_messages(request: Request, jwt: Jwt) -> list[store.Metadata]:
+    """What the organization's messages are, never what they say: reading one takes
+    being a reader of its inbox, which no role grants."""
+    return await store.metadata(await _manager(request, jwt))
 
 
 async def caller_role(request: Request, jwt: dict | None) -> str | None:
@@ -106,7 +115,8 @@ async def site_members(request: Request, jwt: Jwt, q: str = "") -> list[Member]:
 
 @router.get("/contact-inbox")
 async def contact_inbox(request: Request, jwt: Jwt) -> ContactInbox:
-    contact = await inboxes.find_site_inbox(await org_uid(request))
+    org = await org_uid(request)
+    contact = await inboxes.find_site_inbox(org)
     if contact is None or not contact.enabled or not may_write(contact.audience, await caller_role(request, jwt)):
         return ContactInbox(uid=None, open=False)
-    return ContactInbox(uid=contact.uid, open=True)
+    return ContactInbox(uid=contact.uid, open=True, retention_months=(await inboxes.site_settings(org)).retention_months)

@@ -13,7 +13,12 @@ from messaging.inboxes import (
     Inbox,
     Reader,
     SiteSettings,
+    direct_recipients,
+    entry_inbox,
+    entry_origin,
+    find_entry_inbox,
     find_site_inbox,
+    find_user_inbox,
     inbox,
     inboxes_read_by,
     members,
@@ -24,6 +29,7 @@ from messaging.inboxes import (
     site_settings,
     update_inbox,
     update_site_settings,
+    user_inbox,
 )
 
 # Neo4j only: no_db keeps the autouse `roles` fixture off Django's database.
@@ -149,3 +155,118 @@ async def test_a_user_finds_the_inboxes_they_read(org):
 
     assert await inboxes_read_by("bob") == [site]
     assert await inboxes_read_by("alice") == []
+
+
+@pytest.fixture
+async def entries(org, neo4j_graph):
+    """An entry owned by alice and created by bob, one nobody owns, and a person to describe them."""
+    await neo4j_graph.cypher_query(
+        """
+        MATCH (alice:User {uid: 'alice'}), (bob:User {uid: 'bob'})
+        CREATE (owned:Entry {uid: 'owned', active: true})
+        CREATE (owned)-[:OWNED_BY]->(alice)
+        CREATE (owned)-[:CREATED_BY]->(bob)
+        CREATE (orphan:Entry {uid: 'orphan', active: true})
+        CREATE (orphan)-[:CREATED_BY]->(bob)
+        CREATE (owned)-[:HAS_EFFECTOR]->(:Effector {name_fr: 'Marie Durand'})
+        CREATE (owned)-[:HAS_EFFECTOR_TYPE]->(:EffectorType {label_fr: 'médecin généraliste'})
+        CREATE (owned)-[:HAS_FACILITY]->(:Facility {name: 'MSP de Vedène'})
+        """
+    )
+
+
+async def test_an_entry_inbox_is_created_once_closed_and_public(entries):
+    first = await entry_inbox("owned", org_uid="org")
+
+    assert first == Inbox(uid=first.uid, kind="entry", enabled=False, audience="public", org_uid="org")
+    assert await entry_inbox("owned", org_uid="org") == first
+    assert await find_entry_inbox("owned") == first
+    assert await find_entry_inbox("orphan") is None
+
+
+async def test_an_entry_inbox_is_read_by_the_entrys_owners_never_its_creators(entries):
+    inbox_ = await entry_inbox("owned", org_uid="org")
+
+    assert await readers(inbox_.uid) == [_reader("alice")]
+
+
+async def test_an_entry_nobody_owns_has_no_reader_even_with_a_creator(entries):
+    inbox_ = await entry_inbox("orphan", org_uid="org")
+
+    assert await readers(inbox_.uid) == []
+
+
+async def test_an_owner_reads_their_entry_inbox_and_a_creator_does_not(entries):
+    inbox_ = await entry_inbox("owned", org_uid="org")
+
+    assert [i.uid for i in await inboxes_read_by("alice")] == [inbox_.uid]
+    assert await inboxes_read_by("bob") == []
+
+
+async def test_an_owner_chooses_alone_whether_notifications_carry_the_message(entries):
+    inbox_ = await entry_inbox("owned", org_uid="org")
+
+    await set_with_body(inbox_.uid, "alice", True)
+
+    assert await readers(inbox_.uid) == [_reader("alice", with_body=True)]
+    with pytest.raises(LookupError):
+        await set_with_body(inbox_.uid, "bob", True)
+
+
+async def test_an_entry_message_says_which_person_occupation_and_place_it_is_for(entries):
+    inbox_ = await entry_inbox("owned", org_uid="org")
+
+    assert await entry_origin(inbox_.uid) == {
+        "effector": "Marie Durand",
+        "type": "médecin généraliste",
+        "facility": "MSP de Vedène",
+    }
+
+
+async def test_a_user_inbox_belongs_to_that_user_alone(org):
+    mine = await user_inbox("alice", org_uid="org")
+
+    assert mine == Inbox(uid=mine.uid, kind="user", enabled=False, audience="public", org_uid="org")
+    assert await user_inbox("alice", org_uid="org") == mine
+    assert await find_user_inbox("alice") == mine
+    assert await find_user_inbox("bob") is None
+    assert await readers(mine.uid) == [_reader("alice")]
+    assert [i.uid for i in await inboxes_read_by("alice")] == [mine.uid]
+
+
+async def test_a_reader_whose_access_ends_stops_reading_the_site_inbox(org, neo4j_graph):
+    contact = await site_inbox(org)
+    await set_site_inbox_readers(org, ["alice", "bob"])
+
+    await neo4j_graph.cypher_query(
+        "MATCH (:User {uid: 'alice'})-[:HAS_ACCESS]->(a:Access) SET a.active = false"
+    )
+
+    assert await readers(contact.uid) == [_reader("bob")]
+    assert await inboxes_read_by("alice") == []
+
+
+async def test_the_recipients_are_the_members_who_opted_in_never_the_asker(org, neo4j_graph):
+    for uid in ("alice", "bob", "carol", "dave"):
+        mine = await user_inbox(uid, org_uid="org")
+        await update_inbox(mine.uid, enabled=uid != "bob")
+
+    found = await direct_recipients("org", "alice", "")
+
+    assert [r.name for r in found] == []
+    assert [r.name for r in await direct_recipients("org", "bob", "")] == ["Alice"]
+
+
+async def test_a_recipient_with_no_active_access_or_on_another_site_is_not_offered(org):
+    for uid in ("alice", "carol", "dave"):
+        await update_inbox((await user_inbox(uid, org_uid="org")).uid, enabled=True)
+
+    assert [r.name for r in await direct_recipients("org", "bob", "")] == ["Alice"]
+
+
+async def test_recipients_are_searched_by_name_only_so_no_email_can_be_probed(org):
+    for uid in ("alice", "bob"):
+        await update_inbox((await user_inbox(uid, org_uid="org")).uid, enabled=True)
+
+    assert [r.name for r in await direct_recipients("org", "carol", "ali")] == ["Alice"]
+    assert await direct_recipients("org", "carol", "alice@example.org") == []

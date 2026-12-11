@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from api.routers.messages import Sender
 from messaging import intake
 from messaging.contact import Problem
 from messaging.intake import Refused
@@ -27,7 +28,8 @@ BODY = {
 
 @pytest.fixture
 def caller():
-    with patch("api.routers.messages.caller", AsyncMock(return_value=(None, None))) as found:
+    signed_out = Sender(role=None, user_uid=None, name=None, site="msp.example")
+    with patch("api.routers.messages.sender", AsyncMock(return_value=signed_out)) as found:
         yield found
 
 
@@ -40,13 +42,19 @@ async def test_a_stored_or_dropped_message_gets_the_same_202(versioned_client, c
 
 
 async def test_the_sender_is_identified_and_located(versioned_client, caller):
-    caller.return_value = ("staff", "u1")
+    caller.return_value = Sender(role="staff", user_uid="u1", name="Marie Durand", site="msp.example")
     with patch.object(intake, "receive", AsyncMock(return_value=None)) as receive:
         await versioned_client.post("/api/v2/messages", json=BODY)
 
     (submission,), kwargs = receive.call_args
     assert submission.inbox_uid == "i1"
-    assert kwargs == {"ip": "127.0.0.1", "user_uid": "u1", "role": "staff"}
+    assert kwargs == {
+        "ip": "127.0.0.1",
+        "user_uid": "u1",
+        "role": "staff",
+        "user_name": "Marie Durand",
+        "site": "msp.example",
+    }
 
 
 @pytest.mark.parametrize(

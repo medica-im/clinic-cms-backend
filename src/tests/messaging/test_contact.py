@@ -78,3 +78,17 @@ def test_a_likely_typo_is_offered_until_the_sender_confirms(dns):
 
 def test_every_problem_is_reported_at_once():
     assert check_contact("jean", "12") == [Problem("email", "invalid"), Problem("phone", "invalid")]
+
+
+@pytest.mark.no_db
+def test_contact_may_be_left_out_when_the_sender_can_be_answered_in_the_app(monkeypatch):
+    monkeypatch.setattr(bridges, "receives_mail", lambda domain: True)
+
+    assert check_contact(None, None, required=False) == Contact(email=None, phone=None)
+
+
+@pytest.mark.no_db
+def test_a_contact_given_anyway_is_still_checked(monkeypatch):
+    monkeypatch.setattr(bridges, "receives_mail", lambda domain: True)
+
+    assert check_contact(None, "123", required=False) == [Problem("phone", "invalid")]

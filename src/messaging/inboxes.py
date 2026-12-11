@@ -33,6 +33,13 @@ class Member(BaseModel):
     name: str | None
 
 
+class Recipient(BaseModel):
+    """A member who accepts direct messages. Their address is never given to the sender."""
+    user_uid: str
+    name: str | None
+    inbox_uid: str
+
+
 class Reader(Member):
     # Whether their notifications carry the message, or only say there is one.
     with_body: bool
@@ -87,14 +94,64 @@ MERGE (i)-[r:READ_BY]->(u)
 ON CREATE SET r.withBody = false
 """
 
+ENTRY_INBOX = """
+MATCH (e:Entry {uid: $entry})
+MERGE (e)-[:HAS_INBOX]->(i:Inbox {kind: 'entry'})
+ON CREATE SET i.uid = $uid, i.enabled = false, i.audience = 'public', i.orgUid = $org
+RETURN i {.*} AS i
+"""
+
+FIND_ENTRY_INBOX = """
+MATCH (:Entry {uid: $entry})-[:HAS_INBOX]->(i:Inbox {kind: 'entry'})
+RETURN i {.*} AS i
+"""
+
+USER_INBOX = """
+MATCH (u:User {uid: $user})
+MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
+ON CREATE SET i.uid = $uid, i.enabled = false, i.audience = 'public', i.orgUid = $org
+RETURN i {.*} AS i
+"""
+
+FIND_USER_INBOX = """
+MATCH (:User {uid: $user})-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
+RETURN i {.*} AS i
+"""
+
+IS_OWNER = """
+MATCH (:Entry {uid: $entry})-[:OWNED_BY]->(u:User {uid: $user})
+RETURN count(u) AS n
+"""
+
+ENTRY_ORIGIN = """
+MATCH (e:Entry)-[:HAS_INBOX]->(:Inbox {uid: $uid, kind: 'entry'})
+OPTIONAL MATCH (e)-[:HAS_EFFECTOR]->(p:Effector)
+OPTIONAL MATCH (e)-[:HAS_EFFECTOR_TYPE]->(t:EffectorType)
+OPTIONAL MATCH (e)-[:HAS_FACILITY]->(f:Facility)
+RETURN p.name_fr AS effector, t.label_fr AS type, f.name AS facility
+"""
+
+# Who reads depends on the kind: the users picked for the site's inbox, the
+# entry's owners only (never its creators), the user themselves. A reader's
+# choice about notifications is kept on READ_BY, made when they first make it.
 READERS = """
-MATCH (:Inbox {uid: $uid})-[r:READ_BY]->(u:User)
+MATCH (org:Entry)-[:HAS_CONTACT_INBOX]->(:Inbox {uid: $uid, kind: 'site'})-[r:READ_BY]->(u:User),
+      (u)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(org)
+WITH DISTINCT u, r
 RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body
-ORDER BY coalesce(u.name, u.email), u.uid
+UNION
+MATCH (e:Entry)-[:HAS_INBOX]->(i:Inbox {uid: $uid, kind: 'entry'}), (e)-[:OWNED_BY]->(u:User)
+OPTIONAL MATCH (i)-[r:READ_BY]->(u)
+RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body
+UNION
+MATCH (u:User)-[:HAS_INBOX]->(i:Inbox {uid: $uid, kind: 'user'})
+OPTIONAL MATCH (i)-[r:READ_BY]->(u)
+RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body
 """
 
 SET_WITH_BODY = """
-MATCH (:Inbox {uid: $uid})-[r:READ_BY]->(:User {uid: $user})
+MATCH (i:Inbox {uid: $uid}), (u:User {uid: $user})
+MERGE (i)-[r:READ_BY]->(u)
 SET r.withBody = $with_body
 RETURN count(r) AS set
 """
@@ -107,10 +164,26 @@ ORDER BY coalesce(name, email), uid
 LIMIT 50
 """
 
+# Searched by name only: matching on email would let anyone probe which addresses are members.
+DIRECT_RECIPIENTS = """
+MATCH (u:User)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org}),
+      (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user', enabled: true})
+WHERE u.uid <> $me AND ($q = '' OR toLower(coalesce(u.name, '')) CONTAINS $q)
+RETURN DISTINCT u.uid AS user_uid, u.name AS name, i.uid AS inbox_uid
+ORDER BY coalesce(u.name, ''), u.uid
+LIMIT 50
+"""
+
 INBOXES_READ_BY = """
-MATCH (i:Inbox)-[:READ_BY]->(:User {uid: $user})
+MATCH (org:Entry)-[:HAS_CONTACT_INBOX]->(i:Inbox {kind: 'site'})-[:READ_BY]->(u:User {uid: $user}),
+      (u)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(org)
+RETURN DISTINCT i {.*} AS i
+UNION
+MATCH (e:Entry)-[:HAS_INBOX]->(i:Inbox {kind: 'entry'}), (e)-[:OWNED_BY]->(:User {uid: $user})
 RETURN i {.*} AS i
-ORDER BY i.kind, i.uid
+UNION
+MATCH (:User {uid: $user})-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
+RETURN i {.*} AS i
 """
 
 
@@ -179,15 +252,55 @@ async def set_site_inbox_readers(org_uid: str, user_uids: list[str]) -> list[Rea
     return await readers(inbox_uid)
 
 
+async def entry_inbox(entry_uid: str, *, org_uid: str) -> Inbox:
+    """The entry's contact inbox, created closed and public the first time."""
+    rows = await write(ENTRY_INBOX, entry=entry_uid, uid=uuid.uuid4().hex, org=org_uid)
+    if not rows:
+        raise LookupError(entry_uid)
+    return _inbox(rows[0]["i"])
+
+
+async def find_entry_inbox(entry_uid: str) -> Inbox | None:
+    rows = await read(FIND_ENTRY_INBOX, entry=entry_uid)
+    return _inbox(rows[0]["i"]) if rows else None
+
+
+async def user_inbox(user_uid: str, *, org_uid: str) -> Inbox:
+    """The user's own inbox for direct messages, created closed the first time."""
+    rows = await write(USER_INBOX, user=user_uid, uid=uuid.uuid4().hex, org=org_uid)
+    if not rows:
+        raise LookupError(user_uid)
+    return _inbox(rows[0]["i"])
+
+
+async def find_user_inbox(user_uid: str) -> Inbox | None:
+    rows = await read(FIND_USER_INBOX, user=user_uid)
+    return _inbox(rows[0]["i"]) if rows else None
+
+
+async def is_owner(entry_uid: str, user_uid: str) -> bool:
+    """Owners only: an entry's creator is not its owner and has no say over its inbox."""
+    rows = await read(IS_OWNER, entry=entry_uid, user=user_uid)
+    return bool(rows and rows[0]["n"])
+
+
+async def entry_origin(inbox_uid: str) -> dict[str, str]:
+    """Whom an entry inbox is about, as it is now: the person, occupation and place."""
+    rows = await read(ENTRY_ORIGIN, uid=inbox_uid)
+    return {key: value for key, value in (rows[0] if rows else {}).items() if value}
+
+
 async def readers(inbox_uid: str) -> list[Reader]:
-    return [Reader(**row) for row in await read(READERS, uid=inbox_uid)]
+    rows = await read(READERS, uid=inbox_uid)
+    rows.sort(key=lambda row: (row["name"] or row["email"] or "", row["uid"]))
+    return [Reader(**row) for row in rows]
 
 
 async def set_with_body(inbox_uid: str, user_uid: str, with_body: bool) -> None:
     """LookupError: that user does not read that inbox."""
-    rows = await write(SET_WITH_BODY, uid=inbox_uid, user=user_uid, with_body=with_body)
-    if not rows or rows[0]["set"] == 0:
+    if not any(reader.uid == user_uid for reader in await readers(inbox_uid)):
         raise LookupError((inbox_uid, user_uid))
+    await write(SET_WITH_BODY, uid=inbox_uid, user=user_uid, with_body=with_body)
 
 
 async def members(org_uid: str, query: str) -> list[Member]:
@@ -197,4 +310,11 @@ async def members(org_uid: str, query: str) -> list[Member]:
 
 
 async def inboxes_read_by(user_uid: str) -> list[Inbox]:
-    return [_inbox(row["i"]) for row in await read(INBOXES_READ_BY, user=user_uid)]
+    found = [_inbox(row["i"]) for row in await read(INBOXES_READ_BY, user=user_uid)]
+    return sorted(found, key=lambda i: (i.kind, i.uid))
+
+
+async def direct_recipients(org_uid: str, asker_uid: str, query: str) -> list[Recipient]:
+    """The organization's active members who opted in to direct messages, other than the asker."""
+    rows = await read(DIRECT_RECIPIENTS, org=org_uid, me=asker_uid, q=query.strip().lower())
+    return [Recipient(**row) for row in rows]

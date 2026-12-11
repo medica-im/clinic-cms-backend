@@ -47,11 +47,15 @@ def _phone(raw: str) -> str | Problem:
     return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
 
 
-def check_contact(email: str | None, phone: str | None, *, email_confirmed: bool = False) -> Contact | list[Problem]:
-    """The sender's contact as stored, or every problem with it."""
+def check_contact(
+    email: str | None, phone: str | None, *, email_confirmed: bool = False, required: bool = True
+) -> Contact | list[Problem]:
+    """The sender's contact as stored, or every problem with it.
+
+    Not `required` for someone who can be answered in the app: what they give is still checked."""
     email, phone = (email or "").strip(), (phone or "").strip()
     if not email and not phone:
-        return [Problem("contact", "missing")]
+        return [Problem("contact", "missing")] if required else Contact(email=None, phone=None)
     checked_email = _email(email, email_confirmed) if email else None
     checked_phone = _phone(phone) if phone else None
     problems = [c for c in (checked_email, checked_phone) if isinstance(c, Problem)]

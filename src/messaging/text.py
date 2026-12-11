@@ -28,6 +28,13 @@ def clean_body(text: str) -> str:
     return unicodedata.normalize("NFC", text).strip()
 
 
+def clean_name(text: str) -> str:
+    """A name a sender typed: one line, no direction or control characters."""
+    text = text.translate(_DIRECTION_CONTROLS)
+    text = "".join(" " if c.isspace() else c for c in text if c.isspace() or unicodedata.category(c) != "Cc")
+    return unicodedata.normalize("NFC", " ".join(text.split()))
+
+
 def _ascii(host: str) -> str:
     try:
         return host.encode("idna").decode("ascii")

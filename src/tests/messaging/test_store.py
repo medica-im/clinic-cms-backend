@@ -28,7 +28,11 @@ def _new(**overrides) -> NewMessage:
     fields = dict(
         inbox_uid=INBOX,
         org_uid=ORG,
+        origin_kind="site",
+        origin={"site": "msp.example"},
         sender_user_uid=None,
+        sender_role=None,
+        sender_name="Jean Dupont",
         sender_email="jean@example.org",
         sender_phone=None,
         body="Bonjour",
@@ -52,6 +56,35 @@ async def test_a_message_is_stored_and_read_back():
     assert (message.inbox_uid, message.body, message.status) == (INBOX, "Bonjour", "new")
     assert message.sender_phone == "+33612345678"
     assert message.links == [link]
+
+
+async def test_a_message_keeps_where_it_came_from_and_who_wrote_it():
+    origin = {"site": "msp.example", "effector": "Marie Durand", "type": "Médecin généraliste", "facility": "MSP"}
+    uid = await store.add(
+        _new(origin_kind="entry", origin=origin, sender_user_uid="u1", sender_role="staff", sender_name="Paul Martin")
+    )
+
+    message = await store.get(uid)
+
+    assert (message.origin_kind, message.origin) == ("entry", origin)
+    assert (message.sender_user_uid, message.sender_role, message.sender_name) == ("u1", "staff", "Paul Martin")
+
+
+async def test_the_metadata_of_an_organization_has_no_content():
+    link = StoredLink(url="https://example.org", host="example.org", host_ascii="example.org", flagged=False)
+    await store.add(_new(links=[link, link], sender_user_uid="u1", sender_role="staff"))
+    await store.add(_new(quarantine_reason="flagged_link"))
+    await store.add(_new(org_uid="other-org"))
+    gone = await store.add(_new())
+    await store.delete(gone)
+
+    rows = await store.metadata(ORG)
+
+    assert len(rows) == 2
+    newest, oldest = rows
+    assert (oldest.signed_in, oldest.sender_role, oldest.link_count, oldest.quarantine_reason) == (True, "staff", 2, None)
+    assert (newest.signed_in, newest.link_count, newest.quarantine_reason) == (False, 0, "flagged_link")
+    assert not {"body", "sender_name", "sender_email", "sender_phone", "links", "ip_hash"} & set(store.Metadata.model_fields)
 
 
 async def test_an_unknown_message_is_none():

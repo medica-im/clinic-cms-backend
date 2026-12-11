@@ -14,6 +14,7 @@ import pytest
 
 from messaging import inboxes, store
 from messaging.inboxes import Inbox, Reader
+from messaging.intake import Refused
 from messaging.store import Message
 
 pytestmark = pytest.mark.asyncio
@@ -24,7 +25,11 @@ MESSAGE = Message(
     uid=UID,
     inbox_uid="i1",
     org_uid="org",
+    origin_kind="site",
+    origin={"site": "msp.example"},
     sender_user_uid=None,
+    sender_role=None,
+    sender_name="Jean Dupont",
     sender_email="jean@example.org",
     sender_phone=None,
     body="Bonjour",
@@ -95,6 +100,16 @@ async def test_a_reader_lists_the_inbox(versioned_client, as_user):
     listing.assert_awaited_once_with(["i1"], quarantined=True)
 
 
+async def test_who_reads_is_decided_now_so_a_reader_added_later_reads_earlier_messages(versioned_client, not_a_reader):
+    with patch.object(store, "listing", AsyncMock(return_value=[MESSAGE])):
+        before = await versioned_client.get("/api/v2/messages?inbox=i1")
+        not_a_reader["readers"].return_value = [Reader(uid="u1", email=None, name=None, with_body=False)]
+        after = await versioned_client.get("/api/v2/messages?inbox=i1")
+
+    assert before.status_code == 403
+    assert [m["uid"] for m in after.json()] == [str(UID)]
+
+
 async def test_a_reader_changes_the_status(versioned_client, as_user):
     with patch.object(store, "set_status", AsyncMock()) as set_status:
         response = await versioned_client.patch(f"/api/v2/messages/{UID}", json={"status": "answered"})
@@ -140,3 +155,47 @@ async def test_a_reader_chooses_whether_notifications_carry_the_message(versione
 async def test_that_choice_is_a_403_for_someone_who_does_not_read_it(versioned_client, as_user):
     with patch.object(inboxes, "set_with_body", AsyncMock(side_effect=LookupError)):
         assert (await versioned_client.patch("/api/v2/me/inboxes/i1", json={"with_body": True})).status_code == 403
+
+
+@pytest.fixture
+def reply():
+    from api.routers.messages import Sender
+    from messaging import intake
+
+    who = Sender(role="staff", user_uid="u1", name="Marie Durand", site="msp.example")
+    with (
+        patch("api.routers.messages.sender", AsyncMock(return_value=who)),
+        patch.object(intake, "reply", AsyncMock(return_value=uuid.uuid4())) as answer,
+    ):
+        yield answer
+
+
+async def test_a_reader_answers_a_signed_in_sender_in_the_app(versioned_client, as_user, reply):
+    response = await versioned_client.post(f"/api/v2/messages/{UID}/reply", json={"body": "Merci, voici la réponse."})
+
+    assert response.status_code == 204
+    reply.assert_awaited_once_with(
+        UID, "Merci, voici la réponse.", reader_uid="u1", reader_role="staff", reader_name="Marie Durand", site="msp.example"
+    )
+
+
+async def test_only_a_reader_may_answer(versioned_client, not_a_reader, reply):
+    response = await versioned_client.post(f"/api/v2/messages/{UID}/reply", json={"body": "Bonjour"})
+
+    assert response.status_code == 403
+    reply.assert_not_awaited()
+
+
+async def test_someone_signed_out_may_not_answer(versioned_client, as_user, reply):
+    as_user["caller"].return_value = (None, None)
+
+    assert (await versioned_client.post(f"/api/v2/messages/{UID}/reply", json={"body": "Bonjour"})).status_code == 401
+
+
+@pytest.mark.parametrize("refusal, status", [(Refused(409, "no_account"), 409), (Refused(422, "body"), 422)])
+async def test_a_reply_the_sender_cannot_receive_is_refused_with_its_code(versioned_client, as_user, reply, refusal, status):
+    reply.side_effect = refusal
+
+    response = await versioned_client.post(f"/api/v2/messages/{UID}/reply", json={"body": "Bonjour"})
+
+    assert (response.status_code, response.json()["detail"]["code"]) == (status, refusal.code)

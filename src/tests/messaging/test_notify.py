@@ -26,7 +26,11 @@ def _message(**overrides) -> Message:
         uid=uuid.uuid4(),
         inbox_uid="i1",
         org_uid="org",
+        origin_kind="site",
+        origin={"site": "msp.example"},
         sender_user_uid=None,
+        sender_role=None,
+        sender_name="Jean Dupont",
         sender_email="jean@example.org",
         sender_phone="+33612345678",
         body="Bonjour, voir https://evil.example/x",
@@ -57,6 +61,26 @@ def test_the_bare_notice_says_who_and_where_but_not_what():
     assert "https://msp.example/web/messages" in email.text
     assert "jean@example.org" in email.text and "+33612345678" in email.text
     assert "Bonjour" not in email.text and "evil" not in email.text
+
+
+@pytest.mark.no_db
+def test_the_notice_says_where_from_who_and_when_in_paris_time():
+    email = compose(_message(), _reader(), SITE)
+
+    assert email.subject == "Nouveau message · Page Contact de msp.example"
+    assert email.text.splitlines()[:4] == [
+        "Vous avez reçu un message sur msp.example.",
+        "Origine : Page Contact de msp.example",
+        "De : Jean Dupont · identité non vérifiée — jean@example.org / +33612345678",
+        "Le 11/12/2026 à 01:00",
+    ]
+
+
+@pytest.mark.no_db
+def test_a_signed_in_sender_is_named_with_their_role_in_the_notice():
+    message = _message(sender_user_uid="u1", sender_role="staff", sender_name="Marie Durand")
+
+    assert "De : Marie Durand · Équipier — jean@example.org / +33612345678" in compose(message, _reader(), SITE).text
 
 
 @pytest.mark.no_db

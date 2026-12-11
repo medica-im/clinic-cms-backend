@@ -2,8 +2,11 @@
 import re
 import uuid
 from dataclasses import dataclass
+from zoneinfo import ZoneInfo
 
-from messaging import bridges, inboxes, ratelimit, store
+from messaging import bridges, inboxes, labels, ratelimit, store
+
+PARIS = ZoneInfo("Europe/Paris")
 
 # A reader who gets bare notices gets at most one per inbox in this time.
 THROTTLE_SECONDS = 600
@@ -38,14 +41,23 @@ def defang(text: str) -> str:
 
 
 def compose(message: store.Message, reader: inboxes.Reader, site: MailContext) -> Email:
-    sender = " / ".join(c for c in (message.sender_email, message.sender_phone) if c)
-    lines = [f"Vous avez reçu un message de {sender} sur {site.site_name}.", ""]
+    origin = labels.origin_label(message.origin_kind, message.origin)
+    author = labels.author_label(user_uid=message.sender_user_uid, role=message.sender_role, name=message.sender_name)
+    contact = " / ".join(c for c in (message.sender_email, message.sender_phone) if c)
+    sent = message.created_at.astimezone(PARIS).strftime("%d/%m/%Y à %H:%M")
+    lines = [
+        f"Vous avez reçu un message sur {site.site_name}.",
+        f"Origine : {origin}",
+        f"De : {author} — {contact}",
+        f"Le {sent}",
+        "",
+    ]
     if reader.with_body:
         if message.links:
             lines += ["Ce message contient des liens : ne les ouvrez qu'avec la plus grande prudence.", ""]
         lines += [defang(message.body), ""]
     lines.append(f"Lisez-le et répondez depuis votre messagerie : {site.site_url}/web/messages")
-    return Email(subject=f"Nouveau message sur {site.site_name}", text="\n".join(lines))
+    return Email(subject=f"Nouveau message · {origin}", text="\n".join(lines))
 
 
 async def notify(message_uid: uuid.UUID) -> None:
