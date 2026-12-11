@@ -145,6 +145,8 @@ opentelemetry-sdk==1.45.2
     #   opentelemetry-exporter-otlp-proto-http
 opentelemetry-semantic-conventions==0.66b2
     # via opentelemetry-sdk
+phonenumberslite==9.0.45
+    # via -r requirements/fastapi.in
 protobuf==7.36.2
     # via
     #   googleapis-common-protos
