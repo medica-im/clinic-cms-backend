@@ -1,15 +1,21 @@
-"""Messages, blocked senders and the lists that flag links and addresses, in Postgres."""
+"""Messages, blocked senders and the lists that flag links and addresses."""
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from urllib.parse import urlsplit
 
-from psycopg.types.json import Jsonb
+from asgiref.sync import sync_to_async
+from django.db import transaction
+from django.db.models import Count, Q
+from django.utils import timezone
 from pydantic import BaseModel
 
-from messaging.db import connection
+from messaging import models
 
 Status = Literal["new", "read", "answered", "archived"]
+
+BATCH = 10_000
+DAYS_PER_MONTH = 30.4375
 
 
 class StoredLink(BaseModel):
@@ -46,160 +52,117 @@ class Message(BaseModel):
     created_at: datetime
 
 
-_COLUMNS = """uid, inbox_uid, org_entry_uid AS org_uid, sender_user_uid, sender_email, sender_phone,
-              body, links, status, quarantine_reason, created_at"""
+def _live():
+    return models.Message.objects.filter(deleted_at__isnull=True)
 
 
 async def add(message: NewMessage) -> uuid.UUID:
-    uid = uuid.uuid4()
-    async with connection() as conn:
-        await conn.execute(
-            """INSERT INTO messaging_messages
-                   (uid, inbox_uid, org_entry_uid, sender_user_uid, sender_email, sender_phone,
-                    body, links, quarantine_reason, ip_hash)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (
-                uid, message.inbox_uid, message.org_uid, message.sender_user_uid, message.sender_email,
-                message.sender_phone, message.body, Jsonb([link.model_dump() for link in message.links]),
-                message.quarantine_reason, message.ip_hash,
-            ),
-        )
-    return uid
+    row = await models.Message.objects.acreate(
+        **message.model_dump(exclude={"links"}), links=[link.model_dump() for link in message.links]
+    )
+    return row.uid
 
 
 async def get(uid: uuid.UUID) -> Message | None:
-    async with connection() as conn:
-        cur = await conn.execute(
-            f"SELECT {_COLUMNS} FROM messaging_messages WHERE uid = %s AND deleted_at IS NULL", (uid,)
-        )
-        row = await cur.fetchone()
-    return Message(**row) if row else None
+    row = await _live().filter(uid=uid).afirst()
+    return Message.model_validate(row, from_attributes=True) if row else None
 
 
 async def listing(inbox_uids: list[str], *, quarantined: bool = False, limit: int = 200) -> list[Message]:
     """The inboxes' messages, newest first; the quarantined ones only when asked for."""
-    async with connection() as conn:
-        cur = await conn.execute(
-            f"""SELECT {_COLUMNS} FROM messaging_messages
-                WHERE inbox_uid = ANY(%s) AND deleted_at IS NULL
-                  AND (quarantine_reason IS NOT NULL) = %s
-                ORDER BY created_at DESC LIMIT %s""",
-            (list(inbox_uids), quarantined, limit),
-        )
-        return [Message(**row) for row in await cur.fetchall()]
+    rows = _live().filter(inbox_uid__in=inbox_uids, quarantine_reason__isnull=not quarantined)
+    return [Message.model_validate(row, from_attributes=True) async for row in rows.order_by("-created_at")[:limit]]
 
 
 async def set_status(uid: uuid.UUID, status: Status) -> None:
-    async with connection() as conn:
-        await conn.execute(
-            "UPDATE messaging_messages SET status = %s WHERE uid = %s AND deleted_at IS NULL", (status, uid)
-        )
+    await _live().filter(uid=uid).aupdate(status=status)
 
 
 async def delete(uid: uuid.UUID) -> None:
     """Gone at once for every reader; the purge removes the row."""
-    async with connection() as conn:
-        await conn.execute(
-            "UPDATE messaging_messages SET deleted_at = now() WHERE uid = %s AND deleted_at IS NULL", (uid,)
-        )
+    await _live().filter(uid=uid).aupdate(deleted_at=timezone.now())
 
 
-async def mark_spam(uid: uuid.UUID) -> str | None:
+@sync_to_async
+def mark_spam(uid: uuid.UUID) -> str | None:
     """Blocks the message's sender, by email and by address hash, for its inbox, and deletes it.
     Returns the inbox uid, or None for an unknown message."""
-    async with connection() as conn:
-        cur = await conn.execute(
-            """INSERT INTO messaging_blocked_senders (inbox_uid, email, ip_hash)
-               SELECT inbox_uid, sender_email, ip_hash FROM messaging_messages
-               WHERE uid = %s AND deleted_at IS NULL AND (sender_email IS NOT NULL OR ip_hash IS NOT NULL)
-               RETURNING inbox_uid""",
-            (uid,),
-        )
-        row = await cur.fetchone()
-        await conn.execute(
-            "UPDATE messaging_messages SET deleted_at = now() WHERE uid = %s AND deleted_at IS NULL", (uid,)
-        )
-    return row["inbox_uid"] if row else None
+    with transaction.atomic():
+        row = _live().filter(uid=uid).first()
+        if row is None:
+            return None
+        if row.sender_email or row.ip_hash:
+            models.BlockedSender.objects.create(inbox_uid=row.inbox_uid, email=row.sender_email, ip_hash=row.ip_hash)
+        row.deleted_at = timezone.now()
+        row.save(update_fields=["deleted_at"])
+        return row.inbox_uid
 
 
 async def unread_counts(inbox_uids: list[str]) -> dict[str, int]:
-    async with connection() as conn:
-        cur = await conn.execute(
-            """SELECT inbox_uid, count(*) AS n FROM messaging_messages
-               WHERE inbox_uid = ANY(%s) AND status = 'new'
-                 AND deleted_at IS NULL AND quarantine_reason IS NULL
-               GROUP BY inbox_uid""",
-            (list(inbox_uids),),
-        )
-        counts = {row["inbox_uid"]: row["n"] for row in await cur.fetchall()}
+    rows = (
+        _live()
+        .filter(inbox_uid__in=inbox_uids, status="new", quarantine_reason__isnull=True)
+        .values("inbox_uid")
+        .annotate(n=Count("uid"))
+    )
+    counts = {row["inbox_uid"]: row["n"] async for row in rows}
     return {uid: counts.get(uid, 0) for uid in inbox_uids}
 
 
 async def organizations() -> list[str]:
     """The organizations that hold messages."""
-    async with connection() as conn:
-        cur = await conn.execute("SELECT DISTINCT org_entry_uid FROM messaging_messages ORDER BY 1")
-        return [row["org_entry_uid"] for row in await cur.fetchall()]
+    rows = models.Message.objects.order_by("org_uid").values_list("org_uid", flat=True).distinct()
+    return [org async for org in rows]
 
 
 async def purge(org_uid: str, *, retention_months: int) -> int:
     """Removes the organization's deleted messages and those older than its retention."""
-    async with connection() as conn:
-        cur = await conn.execute(
-            """DELETE FROM messaging_messages
-               WHERE org_entry_uid = %s
-                 AND (deleted_at IS NOT NULL OR created_at < now() - make_interval(months => %s))""",
-            (org_uid, retention_months),
-        )
-        return cur.rowcount
+    cutoff = timezone.now() - timedelta(days=round(DAYS_PER_MONTH * retention_months))
+    expired = Q(deleted_at__isnull=False) | Q(created_at__lt=cutoff)
+    removed, _ = await models.Message.objects.filter(expired, org_uid=org_uid).adelete()
+    return removed
 
 
 async def block_sender(inbox_uid: str, *, email: str | None, ip_hash: str | None) -> None:
-    async with connection() as conn:
-        await conn.execute(
-            "INSERT INTO messaging_blocked_senders (inbox_uid, email, ip_hash) VALUES (%s, %s, %s)",
-            (inbox_uid, email, ip_hash),
-        )
+    await models.BlockedSender.objects.acreate(inbox_uid=inbox_uid, email=email, ip_hash=ip_hash)
 
 
 async def is_blocked(inbox_uid: str, *, email: str | None, ip_hash: str | None) -> bool:
-    async with connection() as conn:
-        cur = await conn.execute(
-            """SELECT EXISTS (SELECT 1 FROM messaging_blocked_senders
-                              WHERE inbox_uid = %s AND (email = %s OR ip_hash = %s)) AS blocked""",
-            (inbox_uid, email, ip_hash),
+    # Built apart: filter(email=None) would match every block made by address hash alone.
+    known = Q(pk__in=[])
+    if email:
+        known |= Q(email=email)
+    if ip_hash:
+        known |= Q(ip_hash=ip_hash)
+    return await models.BlockedSender.objects.filter(known, inbox_uid=inbox_uid).aexists()
+
+
+@sync_to_async
+def replace_disposable_domains(domains: list[str]) -> None:
+    fresh = sorted({d.strip().lower() for d in domains if d.strip()})
+    with transaction.atomic():
+        models.DisposableDomain.objects.all().delete()
+        models.DisposableDomain.objects.bulk_create(
+            (models.DisposableDomain(domain=d) for d in fresh), batch_size=BATCH, ignore_conflicts=True
         )
-        return (await cur.fetchone())["blocked"]
-
-
-async def replace_disposable_domains(domains: list[str]) -> None:
-    async with connection() as conn:
-        await conn.execute("DELETE FROM messaging_disposable_domains")
-        async with conn.cursor().copy("COPY messaging_disposable_domains (domain) FROM STDIN") as copy:
-            for domain in sorted({d.strip().lower() for d in domains if d.strip()}):
-                await copy.write_row((domain,))
 
 
 async def is_disposable(domain: str) -> bool:
-    async with connection() as conn:
-        cur = await conn.execute(
-            "SELECT EXISTS (SELECT 1 FROM messaging_disposable_domains WHERE domain = %s) AS hit",
-            (domain.lower(),),
-        )
-        return (await cur.fetchone())["hit"]
+    return await models.DisposableDomain.objects.filter(domain=domain.lower()).aexists()
 
 
-async def replace_blocklist(source: str, *, hosts: list[str], urls: list[str]) -> None:
+@sync_to_async
+def replace_blocklist(source: str, *, hosts: list[str], urls: list[str]) -> None:
     """The whole list of one source, in place of what it gave before."""
-    async with connection() as conn:
-        await conn.execute("DELETE FROM messaging_url_blocklist WHERE source = %s", (source,))
-        async with conn.cursor().copy(
-            "COPY messaging_url_blocklist (kind, value, source) FROM STDIN"
-        ) as copy:
-            for host in sorted({h.strip().lower() for h in hosts if h.strip()}):
-                await copy.write_row(("host", host, source))
-            for url in sorted({u.strip() for u in urls if u.strip()}):
-                await copy.write_row(("url", url, source))
+    entries = [
+        models.UrlBlocklistEntry(kind="host", value=h, source=source)
+        for h in sorted({h.strip().lower() for h in hosts if h.strip()})
+    ] + [
+        models.UrlBlocklistEntry(kind="url", value=u, source=source) for u in sorted({u.strip() for u in urls if u.strip()})
+    ]
+    with transaction.atomic():
+        models.UrlBlocklistEntry.objects.filter(source=source).delete()
+        models.UrlBlocklistEntry.objects.bulk_create(entries, batch_size=BATCH, ignore_conflicts=True)
 
 
 def _host_and_parents(host: str) -> list[str]:
@@ -211,13 +174,10 @@ async def flagged(urls: list[str]) -> set[str]:
     """Those of `urls` on a list: the whole URL, or its host or a parent domain of it."""
     candidates = {url: _host_and_parents((urlsplit(url).hostname or "").lower()) for url in urls}
     hosts = sorted({h for hs in candidates.values() for h in hs})
-    async with connection() as conn:
-        cur = await conn.execute(
-            """SELECT kind, value FROM messaging_url_blocklist
-               WHERE (kind = 'host' AND value = ANY(%s)) OR (kind = 'url' AND value = ANY(%s))""",
-            (hosts, list(urls)),
-        )
-        rows = await cur.fetchall()
-    bad_hosts = {r["value"] for r in rows if r["kind"] == "host"}
-    bad_urls = {r["value"] for r in rows if r["kind"] == "url"}
+    rows = models.UrlBlocklistEntry.objects.filter(
+        Q(kind="host", value__in=hosts) | Q(kind="url", value__in=list(urls))
+    ).values_list("kind", "value")
+    found = [(kind, value) async for kind, value in rows]
+    bad_hosts = {value for kind, value in found if kind == "host"}
+    bad_urls = {value for kind, value in found if kind == "url"}
     return {url for url, hs in candidates.items() if url in bad_urls or bad_hosts.intersection(hs)}

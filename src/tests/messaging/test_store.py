@@ -6,14 +6,19 @@ messages are listed apart, so they never mix with the inbox.
 """
 
 import uuid
+from datetime import timedelta
 
-import psycopg
 import pytest
+from django.db import IntegrityError
+from django.utils import timezone
 
-from messaging import store
+from messaging import models, store
 from messaging.store import NewMessage, StoredLink
 
-pytestmark = pytest.mark.asyncio
+# The marker is said outright: pytest-django builds the test database only for
+# tests that ask for one by marker or fixture argument, and the autouse `roles`
+# fixture asks indirectly, so without it these would run on the real database.
+pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
 INBOX = "inbox-1"
 OTHER = "inbox-2"
@@ -35,15 +40,11 @@ def _new(**overrides) -> NewMessage:
     return NewMessage(**(fields | overrides))
 
 
-def _age(conninfo, uid, months):
-    with psycopg.connect(conninfo) as conn:
-        conn.execute(
-            "UPDATE messaging_messages SET created_at = now() - make_interval(months => %s) WHERE uid = %s",
-            (months, uid),
-        )
+async def _age(uid, months):
+    await models.Message.objects.filter(uid=uid).aupdate(created_at=timezone.now() - timedelta(days=31 * months))
 
 
-async def test_a_message_is_stored_and_read_back(messaging_db):
+async def test_a_message_is_stored_and_read_back():
     link = StoredLink(url="https://example.org", host="example.org", host_ascii="example.org", flagged=False)
     uid = await store.add(_new(links=[link], sender_phone="+33612345678"))
 
@@ -54,16 +55,16 @@ async def test_a_message_is_stored_and_read_back(messaging_db):
     assert message.links == [link]
 
 
-async def test_an_unknown_message_is_none(messaging_db):
+async def test_an_unknown_message_is_none():
     assert await store.get(uuid.uuid4()) is None
 
 
-async def test_a_message_with_no_way_to_answer_is_refused_by_the_database(messaging_db):
-    with pytest.raises(psycopg.errors.CheckViolation):
+async def test_a_message_with_no_way_to_answer_is_refused_by_the_database():
+    with pytest.raises(IntegrityError):
         await store.add(_new(sender_email=None, sender_phone=None))
 
 
-async def test_an_inbox_lists_its_messages_newest_first(messaging_db):
+async def test_an_inbox_lists_its_messages_newest_first():
     first = await store.add(_new(body="un"))
     second = await store.add(_new(body="deux"))
     await store.add(_new(inbox_uid=OTHER))
@@ -71,7 +72,7 @@ async def test_an_inbox_lists_its_messages_newest_first(messaging_db):
     assert [m.uid for m in await store.listing([INBOX])] == [second, first]
 
 
-async def test_quarantined_messages_are_listed_apart(messaging_db):
+async def test_quarantined_messages_are_listed_apart():
     kept = await store.add(_new())
     held = await store.add(_new(quarantine_reason="flagged_link"))
 
@@ -79,7 +80,7 @@ async def test_quarantined_messages_are_listed_apart(messaging_db):
     assert [m.uid for m in await store.listing([INBOX], quarantined=True)] == [held]
 
 
-async def test_a_status_change_is_kept(messaging_db):
+async def test_a_status_change_is_kept():
     uid = await store.add(_new())
 
     await store.set_status(uid, "answered")
@@ -87,7 +88,7 @@ async def test_a_status_change_is_kept(messaging_db):
     assert (await store.get(uid)).status == "answered"
 
 
-async def test_a_deleted_message_is_gone_for_every_reader(messaging_db):
+async def test_a_deleted_message_is_gone_for_every_reader():
     uid = await store.add(_new())
 
     await store.delete(uid)
@@ -96,7 +97,7 @@ async def test_a_deleted_message_is_gone_for_every_reader(messaging_db):
     assert await store.listing([INBOX]) == []
 
 
-async def test_unread_counts_leave_out_read_deleted_and_quarantined_messages(messaging_db):
+async def test_unread_counts_leave_out_read_deleted_and_quarantined_messages():
     await store.add(_new())
     await store.add(_new())
     await store.set_status(await store.add(_new()), "read")
@@ -106,13 +107,13 @@ async def test_unread_counts_leave_out_read_deleted_and_quarantined_messages(mes
     assert await store.unread_counts([INBOX, OTHER]) == {INBOX: 2, OTHER: 0}
 
 
-async def test_the_purge_removes_deleted_and_expired_messages_of_that_organization(messaging_db):
+async def test_the_purge_removes_deleted_and_expired_messages_of_that_organization():
     recent = await store.add(_new())
     expired = await store.add(_new())
     deleted = await store.add(_new())
     elsewhere = await store.add(_new(org_uid="other-org"))
-    _age(messaging_db, expired, 13)
-    _age(messaging_db, elsewhere, 13)
+    await _age(expired, 13)
+    await _age(elsewhere, 13)
     await store.delete(deleted)
 
     assert await store.purge(ORG, retention_months=12) == 2
@@ -121,7 +122,7 @@ async def test_the_purge_removes_deleted_and_expired_messages_of_that_organizati
     assert await store.get(elsewhere) is not None
 
 
-async def test_a_blocked_sender_is_known_by_email_or_by_address_hash(messaging_db):
+async def test_a_blocked_sender_is_known_by_email_or_by_address_hash():
     await store.block_sender(INBOX, email="spam@example.org", ip_hash=None)
     await store.block_sender(INBOX, email=None, ip_hash="bad")
 
@@ -131,7 +132,7 @@ async def test_a_blocked_sender_is_known_by_email_or_by_address_hash(messaging_d
     assert not await store.is_blocked(OTHER, email="spam@example.org", ip_hash="bad")
 
 
-async def test_marking_spam_blocks_its_sender_and_deletes_it(messaging_db):
+async def test_marking_spam_blocks_its_sender_and_deletes_it():
     uid = await store.add(_new(sender_email="spam@example.org", ip_hash="bad"))
 
     assert await store.mark_spam(uid) == INBOX
@@ -141,18 +142,18 @@ async def test_marking_spam_blocks_its_sender_and_deletes_it(messaging_db):
     assert await store.is_blocked(INBOX, email="other@example.org", ip_hash="bad")
 
 
-async def test_marking_an_unknown_message_as_spam_blocks_nothing(messaging_db):
+async def test_marking_an_unknown_message_as_spam_blocks_nothing():
     assert await store.mark_spam(uuid.uuid4()) is None
 
 
-async def test_a_disposable_domain_is_recognised(messaging_db):
+async def test_a_disposable_domain_is_recognised():
     await store.replace_disposable_domains(["yopmail.com", "mailinator.com"])
 
     assert await store.is_disposable("yopmail.com")
     assert not await store.is_disposable("example.org")
 
 
-async def test_links_are_flagged_by_host_or_by_whole_url(messaging_db):
+async def test_links_are_flagged_by_host_or_by_whole_url():
     await store.replace_blocklist("urlhaus", hosts=["evil.example"], urls=["https://ok.example/phish"])
 
     assert await store.flagged(["https://evil.example/x", "https://ok.example/phish", "https://ok.example/"]) == {
@@ -161,7 +162,7 @@ async def test_links_are_flagged_by_host_or_by_whole_url(messaging_db):
     }
 
 
-async def test_replacing_a_source_leaves_the_other_sources(messaging_db):
+async def test_replacing_a_source_leaves_the_other_sources():
     await store.replace_blocklist("urlhaus", hosts=["a.example"], urls=[])
     await store.replace_blocklist("openphish", hosts=["b.example"], urls=[])
     await store.replace_blocklist("urlhaus", hosts=["c.example"], urls=[])

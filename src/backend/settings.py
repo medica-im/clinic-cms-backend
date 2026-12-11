@@ -130,6 +130,7 @@ INSTALLED_APPS = [
     'heatwave',
     'auditor',
     'mailer',
+    'messaging',
 ]
 
 if DEBUG:

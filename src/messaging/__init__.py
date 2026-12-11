@@ -1,6 +1,5 @@
 """Messages sent to an inbox: a site's contact page, an entry, a user.
 
-Not a Django app. Its Postgres tables come from messaging/migrations/*.sql,
-applied by `python -m messaging.migrate`, and it reaches Postgres through
-psycopg, so it outlives Django when Django goes.
+Messages are rows here (messaging.models); inboxes, their readers and the
+site's settings are Neo4j nodes (messaging.inboxes).
 """

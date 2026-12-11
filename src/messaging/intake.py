@@ -12,10 +12,10 @@ import hmac
 import uuid
 from datetime import datetime, timezone
 
+from django.conf import settings
 from pydantic import BaseModel
 
 from messaging import bridges, inboxes, ratelimit, store
-from messaging.config import config
 from messaging.contact import Problem, check_contact
 from messaging.store import NewMessage, StoredLink
 from messaging.text import clean_body, links_in
@@ -59,7 +59,7 @@ def ip_hash(ip: str, when: datetime | None = None) -> str:
     """The sender's address under a key that changes every month: comparable within
     the month, for limits and blocks, and never stored as such."""
     month = (when or datetime.now(timezone.utc)).strftime("%Y-%m")
-    key = hmac.new(config("SECRET_KEY").encode(), f"messaging-ip:{month}".encode(), hashlib.sha256).digest()
+    key = hmac.new(settings.SECRET_KEY.encode(), f"messaging-ip:{month}".encode(), hashlib.sha256).digest()
     return hmac.new(key, ip.encode(), hashlib.sha256).hexdigest()
 
 

@@ -6,14 +6,14 @@ or that suddenly has almost nothing in it, is broken rather than clean, and
 the list it gave before stays in force.
 """
 
-import psycopg
 import pytest
 
 from messaging import feeds, inboxes, maintenance, store
 from messaging.inboxes import SiteSettings
 from tests.messaging.test_store import _age, _new
 
-pytestmark = pytest.mark.asyncio
+# The marker is said outright, see tests/messaging/test_store.py.
+pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
 ENOUGH = [f"bad{i}.example" for i in range(feeds.MIN_ENTRIES)]
 
@@ -37,7 +37,7 @@ def test_a_feed_is_its_lines_without_comments_or_blanks():
     assert feeds.parse(" a.example \n# no\n\nb.example\n") == ["a.example", "b.example"]
 
 
-async def test_lists_are_refreshed_from_their_feeds(messaging_db):
+async def test_lists_are_refreshed_from_their_feeds():
     fetch = _fetcher(
         {
             feeds.SOURCES["phishing_database"].url: _feed_text(ENOUGH),
@@ -57,7 +57,7 @@ async def test_lists_are_refreshed_from_their_feeds(messaging_db):
 
 
 @pytest.mark.parametrize("broken", [OSError("down"), _feed_text(["only.example"])])
-async def test_a_broken_feed_leaves_its_previous_list(messaging_db, broken):
+async def test_a_broken_feed_leaves_its_previous_list(broken):
     await store.replace_blocklist("phishing_database", hosts=["kept.example"], urls=[])
     fetch = _fetcher(
         {
@@ -73,7 +73,7 @@ async def test_a_broken_feed_leaves_its_previous_list(messaging_db, broken):
     assert await store.flagged(["https://kept.example"]) == {"https://kept.example"}
 
 
-async def test_each_organization_is_purged_after_its_own_retention(messaging_db, monkeypatch):
+async def test_each_organization_is_purged_after_its_own_retention(monkeypatch):
     retention = {"org": 12, "short": 3}
 
     async def fake_settings(org_uid):
@@ -82,8 +82,8 @@ async def test_each_organization_is_purged_after_its_own_retention(messaging_db,
     monkeypatch.setattr(inboxes, "site_settings", fake_settings)
     kept = await store.add(_new(org_uid="org"))
     gone = await store.add(_new(org_uid="short"))
-    _age(messaging_db, kept, 4)
-    _age(messaging_db, gone, 4)
+    await _age(kept, 4)
+    await _age(gone, 4)
 
     assert await maintenance.purge_all() == 1
 

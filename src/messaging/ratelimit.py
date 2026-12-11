@@ -1,16 +1,13 @@
 """How often a key may act: a count per fixed window, in Redis."""
 import redis.asyncio as aioredis
-
-from messaging.config import config
+from django.conf import settings
 
 PREFIX = "messaging:rate:"
 
 
 def _client() -> aioredis.Redis:
     return aioredis.Redis(
-        host=config("REDIS_HOST", default="redis_development"),
-        port=config("REDIS_PORT", cast=int, default=6379),
-        db=config("REDIS_DATABASE_ID", cast=int, default=0),
+        host=settings.REDIS_HOST, port=int(settings.REDIS_PORT), db=int(settings.REDIS_DATABASE_ID)
     )
 
 

@@ -10,18 +10,19 @@ sender sees the same answer as for a delivered message.
 
 import pytest
 
-from messaging import bridges, inboxes, intake, ratelimit, store
+from messaging import bridges, inboxes, intake, models, ratelimit, store
 from messaging.contact import Problem
 from messaging.inboxes import Inbox
 from messaging.intake import Refused, Submission, ip_hash, receive
 
-pytestmark = pytest.mark.asyncio
+# The marker is said outright, see tests/messaging/test_store.py.
+pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
 IP = "203.0.113.7"
 
 
 @pytest.fixture
-def world(messaging_db, monkeypatch):
+def world(monkeypatch):
     """One open, public site inbox; every proof of work valid; no limit reached."""
     state = {
         "inbox": Inbox(uid="i1", kind="site", enabled=True, audience="public", org_uid="org"),
@@ -86,13 +87,10 @@ async def test_a_message_is_stored_cleaned_with_its_sender(world):
     assert (message.org_uid, message.status, message.quarantine_reason) == ("org", "new", None)
 
 
-async def test_the_sender_address_is_kept_only_as_a_keyed_hash(world, messaging_db):
-    import psycopg
-
+async def test_the_sender_address_is_kept_only_as_a_keyed_hash(world):
     await receive(_sub(), ip=IP, user_uid=None, role=None)
 
-    with psycopg.connect(messaging_db) as conn:
-        (stored,) = conn.execute("SELECT ip_hash FROM messaging_messages").fetchone()
+    stored = await models.Message.objects.values_list("ip_hash", flat=True).aget()
     assert stored == ip_hash(IP) and IP not in stored
 
 

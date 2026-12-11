@@ -26,7 +26,8 @@ from messaging.inboxes import (
     update_site_settings,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+# Neo4j only: no_db keeps the autouse `roles` fixture off Django's database.
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.no_db]
 
 
 @pytest.fixture

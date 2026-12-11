@@ -1,7 +1,7 @@
-"""What messaging still takes from the Django apps, all in one place.
+"""What messaging takes from the other apps, in one place.
 
-The rest of the package imports none of them, so leaving Django means
-replacing what this module provides, nothing else.
+The rest of the package does not import them, so this module is also the seam
+the tests replace.
 """
 import uuid
 

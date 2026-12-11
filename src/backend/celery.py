@@ -7,8 +7,6 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
 app = Celery('backend')
 app.config_from_object('django.conf:settings', namespace='CELERY')
 app.autodiscover_tasks()
-# Not a Django app, so autodiscover_tasks() does not look there.
-app.autodiscover_tasks(["messaging"])
 
 # Run by the beat embedded in the worker (`celery worker -B`); times are UTC.
 app.conf.beat_schedule = {
