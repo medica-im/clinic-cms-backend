@@ -15,9 +15,8 @@ from django.utils import timezone
 from messaging import models, store
 from messaging.store import NewMessage, StoredLink
 
-# The marker is said outright: pytest-django builds the test database only for
-# tests that ask for one by marker or fixture argument, and the autouse `roles`
-# fixture asks indirectly, so without it these would run on the real database.
+# transaction=True: the async ORM runs its queries on another thread, which a
+# test's wrapping transaction would not reach.
 pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
 INBOX = "inbox-1"

@@ -71,6 +71,32 @@ def pytest_configure(config):
     )
 
 
+def pytest_collection_modifyitems(items):
+    # `roles` below gives every test not marked no_db a transactional database,
+    # through getfixturevalue, which pytest-django cannot see when it decides
+    # which test databases to build: a run in which no test declared one built
+    # none and stayed on the real database. Declared here, it always builds one.
+    import unittest
+
+    for item in items:
+        if getattr(item, "cls", None) and issubclass(item.cls, unittest.TestCase):
+            continue
+        if "_django_db_helper" in getattr(item, "fixturenames", ()):
+            continue
+        if not item.get_closest_marker("django_db") and not item.get_closest_marker("no_db"):
+            item.add_marker(pytest.mark.django_db(transaction=True))
+
+
+@pytest.fixture(scope="session")
+def django_db_setup(django_db_setup):
+    """pytest-django's own setup, then a check that it really moved off the real database."""
+    from django.db import connections
+
+    for alias in connections:
+        name = connections[alias].settings_dict["NAME"]
+        assert name.startswith("test_"), f"tests would run on the real database {name!r} ({alias})"
+
+
 @pytest.fixture(autouse=True)
 def roles(request):
     # Autouse, so every test in this directory gets a database whether it needs

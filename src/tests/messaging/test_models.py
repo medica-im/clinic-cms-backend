@@ -3,9 +3,6 @@
 import pytest
 from django.db import IntegrityError
 
-# Said outright: pytest-django builds the test database only for tests that ask
-# for one by marker or fixture argument, and the autouse `roles` fixture asks
-# indirectly. Without this the test runs on the real database.
 pytestmark = pytest.mark.django_db(transaction=True)
 
 

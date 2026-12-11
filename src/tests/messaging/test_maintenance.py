@@ -12,7 +12,6 @@ from messaging import feeds, inboxes, maintenance, store
 from messaging.inboxes import SiteSettings
 from tests.messaging.test_store import _age, _new
 
-# The marker is said outright, see tests/messaging/test_store.py.
 pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
 ENOUGH = [f"bad{i}.example" for i in range(feeds.MIN_ENTRIES)]

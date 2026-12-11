@@ -15,7 +15,6 @@ from messaging.contact import Problem
 from messaging.inboxes import Inbox
 from messaging.intake import Refused, Submission, ip_hash, receive
 
-# The marker is said outright, see tests/messaging/test_store.py.
 pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
 IP = "203.0.113.7"
