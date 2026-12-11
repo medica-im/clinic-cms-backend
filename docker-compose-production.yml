@@ -51,7 +51,7 @@ services:
     env_file:
       - .env
     image: ${BACKEND_IMAGE}
-    command: bash -c "DJANGO_SETTINGS_MODULE=backend.settings python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn backend.wsgi:application --workers=${GUNICORN_WORKERS} --log-file=${GUNICORN_LOG}/gunicorn.log --log-level=${GUNICORN_LOG_LEVEL} -b '[::]:80' --worker-tmp-dir /dev/shm --timeout ${GUNICORN_TIMEOUT} --max-requests=${GUNICORN_MAX_REQUESTS:-500}"
+    command: bash -c "DJANGO_SETTINGS_MODULE=backend.settings python manage.py migrate --noinput && python -m messaging.migrate && python manage.py collectstatic --noinput && gunicorn backend.wsgi:application --workers=${GUNICORN_WORKERS} --log-file=${GUNICORN_LOG}/gunicorn.log --log-level=${GUNICORN_LOG_LEVEL} -b '[::]:80' --worker-tmp-dir /dev/shm --timeout ${GUNICORN_TIMEOUT} --max-requests=${GUNICORN_MAX_REQUESTS:-500}"
     volumes:
       - ${STATIC_ROOT}:${STATIC_ROOT}
       - ${MEDIA_ROOT}:${MEDIA_ROOT}
@@ -172,7 +172,7 @@ services:
     env_file:
       - .env
     image: ${BACKEND_IMAGE}
-    command: celery -A backend worker --loglevel=info
+    command: celery -A backend worker -B --schedule /tmp/celerybeat-schedule --loglevel=info
     volumes:
       - ${CELERY_LOG_DIR}:${CELERY_LOG_DIR}
     depends_on:

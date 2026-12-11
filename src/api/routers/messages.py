@@ -1,0 +1,139 @@
+"""Messages sent to an inbox, and read by its readers.
+
+messaging.intake decides what becomes of a submitted message. Reading is
+decided by the inbox's readers alone: no role reads an inbox it does not name.
+"""
+import uuid
+from dataclasses import asdict
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel
+
+from api.auth import check_cookie_jwt
+from api.neo4j_auth import get_neo4j_role, get_neo4j_user
+from api.utils import get_site_from_request
+from messaging import inboxes, intake, store
+from messaging.inboxes import Inbox
+from messaging.intake import Refused, Submission
+from messaging.store import Message, Status
+
+router = APIRouter()
+
+Jwt = Annotated[dict | None, Depends(check_cookie_jwt)]
+
+
+class Accepted(BaseModel):
+    accepted: bool = True
+
+
+class StatusChange(BaseModel):
+    status: Status
+
+
+class InboxSummary(BaseModel):
+    inbox: Inbox
+    unread: int
+    with_body: bool
+
+
+class WithBody(BaseModel):
+    with_body: bool
+
+
+async def caller(request: Request, jwt: dict | None) -> tuple[str | None, str | None]:
+    """The signed-in sender's role on this site and their User uid; (None, None) for anyone else."""
+    if not jwt:
+        return None, None
+    role = await get_neo4j_role(jwt, await get_site_from_request(request))
+    user = await get_neo4j_user(jwt)
+    return role, user.uid if user else None
+
+
+@router.post("/messages", status_code=status.HTTP_202_ACCEPTED)
+async def post_message(
+    submission: Submission,
+    request: Request,
+    jwt: Annotated[dict | None, Depends(check_cookie_jwt)],
+) -> Accepted:
+    """The same 202 whether the message was delivered, quarantined or dropped."""
+    role, user_uid = await caller(request, jwt)
+    try:
+        await intake.receive(submission, ip=request.client.host, user_uid=user_uid, role=role)
+    except Refused as refused:
+        raise HTTPException(
+            refused.status,
+            detail={"code": refused.code, "problems": [asdict(p) for p in refused.problems or []]},
+        )
+    return Accepted()
+
+
+async def _signed_in(request: Request, jwt: dict | None) -> str:
+    _, user_uid = await caller(request, jwt)
+    if user_uid is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+    return user_uid
+
+
+async def _reader(inbox_uid: str, user_uid: str) -> None:
+    if not any(r.uid == user_uid for r in await inboxes.readers(inbox_uid)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
+
+
+async def _readable_message(uid: uuid.UUID, request: Request, jwt: dict | None) -> Message:
+    user_uid = await _signed_in(request, jwt)
+    message = await store.get(uid)
+    if message is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    await _reader(message.inbox_uid, user_uid)
+    return message
+
+
+@router.get("/messages")
+async def list_messages(inbox: str, request: Request, jwt: Jwt, quarantined: bool = False) -> list[Message]:
+    await _reader(inbox, await _signed_in(request, jwt))
+    return await store.listing([inbox], quarantined=quarantined)
+
+
+@router.patch("/messages/{uid}", status_code=status.HTTP_204_NO_CONTENT)
+async def change_status(uid: uuid.UUID, change: StatusChange, request: Request, jwt: Jwt) -> Response:
+    await _readable_message(uid, request, jwt)
+    await store.set_status(uid, change.status)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/messages/{uid}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_message(uid: uuid.UUID, request: Request, jwt: Jwt) -> Response:
+    await _readable_message(uid, request, jwt)
+    await store.delete(uid)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/messages/{uid}/spam", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_spam(uid: uuid.UUID, request: Request, jwt: Jwt) -> Response:
+    """Blocks its sender for this inbox and deletes it."""
+    await _readable_message(uid, request, jwt)
+    await store.mark_spam(uid)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me/inboxes")
+async def my_inboxes(request: Request, jwt: Jwt) -> list[InboxSummary]:
+    user_uid = await _signed_in(request, jwt)
+    read = await inboxes.inboxes_read_by(user_uid)
+    unread = await store.unread_counts([i.uid for i in read])
+    summaries = []
+    for inbox in read:
+        me = next((r for r in await inboxes.readers(inbox.uid) if r.uid == user_uid), None)
+        summaries.append(InboxSummary(inbox=inbox, unread=unread[inbox.uid], with_body=bool(me and me.with_body)))
+    return summaries
+
+
+@router.patch("/me/inboxes/{uid}", status_code=status.HTTP_204_NO_CONTENT)
+async def choose_with_body(uid: str, choice: WithBody, request: Request, jwt: Jwt) -> Response:
+    user_uid = await _signed_in(request, jwt)
+    try:
+        await inboxes.set_with_body(uid, user_uid, choice.with_body)
+    except LookupError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

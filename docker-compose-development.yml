@@ -52,7 +52,7 @@ services:
       context: .
       dockerfile: docker/backend/Dockerfile
       target: dev
-    command: bash -c "DJANGO_SETTINGS_MODULE=backend.settings python manage.py collectstatic --noinput && python manage.py migrate --noinput && gunicorn --reload backend.wsgi:application --workers=${GUNICORN_WORKERS} --log-file=${GUNICORN_LOG}/gunicorn.log --log-level=${GUNICORN_LOG_LEVEL} -b '[::]:80' --worker-tmp-dir /dev/shm --timeout ${GUNICORN_TIMEOUT} "
+    command: bash -c "DJANGO_SETTINGS_MODULE=backend.settings python manage.py collectstatic --noinput && python manage.py migrate --noinput && python -m messaging.migrate && gunicorn --reload backend.wsgi:application --workers=${GUNICORN_WORKERS} --log-file=${GUNICORN_LOG}/gunicorn.log --log-level=${GUNICORN_LOG_LEVEL} -b '[::]:80' --worker-tmp-dir /dev/shm --timeout ${GUNICORN_TIMEOUT} "
     volumes:
       - ./src:/app
       - ${STATIC_ROOT}:${STATIC_ROOT}
@@ -185,7 +185,7 @@ services:
       context: .
       dockerfile: docker/backend/Dockerfile
       target: dev
-    command: celery -A backend worker --loglevel=info
+    command: celery -A backend worker -B --schedule /tmp/celerybeat-schedule --loglevel=info
     working_dir: /app
     volumes:
       - ./src:/app
