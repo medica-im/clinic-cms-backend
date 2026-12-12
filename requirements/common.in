@@ -1,4 +1,4 @@
-Django>=5.2,<5.3
+Django>=5.2.20,<5.3
 python-decouple
 djangorestframework
 gunicorn>=27.0.1,<28
