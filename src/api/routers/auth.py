@@ -11,11 +11,13 @@ from fastapi_jwt import (
     JwtRefreshBearer,
 )
 from django.conf import settings
+from api import user_profile
 from api.utils import get_site_from_request
 from api.auth import JWT
 from api.neo4j_auth import get_or_create_neo4j_user
 from api.types.user import UserMeOut
 from fastapi_nextauth_jwt import NextAuthJWT
+from accounts import pictures
 from accounts.models import User
 from auditor.logger import log_oidc
 
@@ -164,5 +166,20 @@ background_tasks: BackgroundTasks):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions"
         )
+    await _add_pictures(neo4j_result, jwt)
     return neo4j_result
+
+
+async def _add_pictures(user: dict, jwt: dict) -> None:
+    """The user's uploaded picture, and the Google photo kept for other screens.
+
+    A failure here must not stop anyone signing in: the picture is a nicety."""
+    uid = user.get("uid")
+    if not uid:
+        return
+    try:
+        await user_profile.remember_google_picture(uid, jwt.get("picture"))
+        user["uploaded_picture"] = await pictures.uploaded(uid)
+    except Exception:
+        logger.exception("Could not read or keep the user's picture")
 

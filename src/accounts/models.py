@@ -8,7 +8,9 @@ from django.contrib.auth.models import (
 )
 from django.contrib.sites.models import Site
 from django.utils.translation import gettext_lazy as _
+from django.conf import settings
 from django.db import models
+from easy_thumbnails.fields import ThumbnailerImageField
 
 
 class UserManager(BaseUserManager):
@@ -115,3 +117,17 @@ class GrammaticalGender(models.Model):
 
     def __str__(self) -> str:
         return self.label
+
+def user_picture_path(instance, filename):
+    return f"{settings.AVATAR_FILE_STORAGE}/users/{filename}"
+
+
+class UserPicture(models.Model):
+    """The picture a user keeps for themselves, shown where members are listed.
+
+    Not an entry's avatar: it is the user's, for internal screens. The user is a Neo4j
+    node, so it is held by uid; there is no foreign key."""
+
+    user_uid = models.CharField(max_length=64, unique=True)
+    image = ThumbnailerImageField(upload_to=user_picture_path)
+    updated_at = models.DateTimeField(auto_now=True)

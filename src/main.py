@@ -68,7 +68,7 @@ apps.check_models_ready()
 from fastapi import FastAPI, Request, Cookie
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from api.routers import organization, organization_types, effector_types, facilities, communes, departments, places, entries, effectors, auth, phones, monkeys, emails, websites, payment_methods, third_party_payers, conventions, appointment, schedule, fullentries, tags, allentries, socialmedia, situations, situation_tree, needs, conditions, concerns, invitees, users, avatar, batch_emails, batch_invitees, association, organization_role, membership_category, public_facilities, carehomes, listmonk_export, directories, directory, effector_type_labels, admin_entries, clone, email_templates, email_images, entry_slugs, quality, entry_credits, entry_type, mail_events, mail_checks, invitation_settings, opengraph, sitemap_entries, altcha, messages, site_settings, personal_inboxes
+from api.routers import organization, organization_types, effector_types, facilities, communes, departments, places, entries, effectors, auth, phones, monkeys, emails, websites, payment_methods, third_party_payers, conventions, appointment, schedule, fullentries, tags, allentries, socialmedia, situations, situation_tree, needs, conditions, concerns, invitees, users, avatar, batch_emails, batch_invitees, association, organization_role, membership_category, public_facilities, carehomes, listmonk_export, directories, directory, effector_type_labels, admin_entries, clone, email_templates, email_images, entry_slugs, quality, entry_credits, entry_type, mail_events, mail_checks, invitation_settings, opengraph, sitemap_entries, altcha, messages, site_settings, personal_inboxes, me
 from django.conf import settings
 from fastapi_nextauth_jwt.exceptions import MissingTokenError
 
@@ -152,6 +152,7 @@ app.include_router(altcha.router)
 app.include_router(messages.router)
 app.include_router(site_settings.router)
 app.include_router(personal_inboxes.router)
+app.include_router(me.router)
 app.include_router(carehomes.router)
 app.include_router(listmonk_export.router)
 app.include_router(email_templates.router)

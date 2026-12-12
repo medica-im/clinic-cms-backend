@@ -271,6 +271,10 @@ THUMBNAIL_ALIASES = {
         'avatar_sm': {'size': (256, 256), 'crop': 'smart'},
         'avatar_lg': {'size': (512, 512), 'crop': 'smart'},
     },
+    'accounts.UserPicture.image': {
+        'avatar_sm': {'size': (256, 256), 'crop': 'smart'},
+        'avatar_lg': {'size': (512, 512), 'crop': 'smart'},
+    },
     'facility.Organization.logo': {
         'avatar_sm': {'size': (256, 256), 'crop': 'smart'},
         'avatar_lg': {'size': (512, 512), 'crop': 'smart'},

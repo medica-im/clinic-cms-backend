@@ -85,3 +85,18 @@ async def test_one_user_comes_with_their_accounts(users, versioned_client, patch
     assert response.status_code == 200
     assert accounts(response.json()) == subs
     assert roles_of(response.json()) == ["staff"]
+
+
+async def test_the_list_gives_each_user_the_picture_to_show_and_none_when_there_is_none(
+    users, versioned_client, patch_jwt, jwt_superuser
+):
+    await adb.cypher_query(
+        "MATCH (u:User {uid: $uid}) SET u.googlePicture = 'https://g/two.jpg'", {"uid": TWO_ACCOUNTS}
+    )
+
+    with patch_jwt(jwt_superuser):
+        response = await versioned_client.get("/api/v2/users")
+
+    by_uid = {user["uid"]: user for user in response.json()}
+    assert by_uid[TWO_ACCOUNTS]["avatar"] == {"sm": "https://g/two.jpg", "lg": "https://g/two.jpg"}
+    assert by_uid[NO_ACCOUNT]["avatar"] is None

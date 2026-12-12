@@ -12,6 +12,7 @@ from api.types.user import (
     RoleChangeIn,
     SuspensionIn,
 )
+from api import user_profile
 from api.auth import JWT, check_cookie_jwt, authorize_api
 from api.neo4j_auth import get_neo4j_user
 from api.utils import get_site_from_request
@@ -312,6 +313,9 @@ async def get_users(
         user_data["accounts"] = accounts
         user_data["access"] = accesses
         user_list.append(User.model_validate(user_data))
+    shown = await user_profile.pictures_for([user.uid for user in user_list])
+    for user in user_list:
+        user.avatar = shown.get(user.uid)
     return user_list
 
 

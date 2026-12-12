@@ -62,13 +62,19 @@ class User(BaseModel):
     # holds: it names the invitation of the user's first site only, which can be another site's
     # or one deleted since, and is not sent.
     invitationUid: str | None = None
+    # The picture to show for them on screens that list members: what they uploaded, else
+    # their Google photo.
+    avatar: dict[str, str] | None = None
 
 
 class UserMeOut(BaseModel):
     uid: str
     name: str | None = None
     email: str | None = None
+    # The Google photo, from the sign-in token.
     picture: str | None = None
+    # The picture the user uploaded, which wins over the Google one wherever one is shown.
+    uploaded_picture: dict[str, str] | None = None
     role: str | None = None
     gender: str | None = None
     effector: str | None = None
