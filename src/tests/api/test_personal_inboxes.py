@@ -178,11 +178,17 @@ async def test_an_open_form_says_how_long_the_site_keeps_messages(versioned_clie
 async def test_staff_are_offered_the_members_who_opted_in_by_name_only(versioned_client, world):
     _signed_in(world, role="staff")
     found = [Recipient(user_uid="u2", name="Marie Durand", inbox_uid="ui")]
-    with patch.object(inboxes, "direct_recipients", AsyncMock(return_value=found)) as listing:
+    shown = {"u2": {"sm": "/media/u2.256.jpg", "lg": "/media/u2.512.jpg"}}
+    with (
+        patch.object(inboxes, "direct_recipients", AsyncMock(return_value=found)) as listing,
+        patch("api.routers.personal_inboxes.user_profile.pictures_for", AsyncMock(return_value=shown)),
+    ):
         response = await versioned_client.get("/api/v2/direct-recipients?q=mar")
 
     assert response.json() == {
-        "recipients": [{"user_uid": "u2", "name": "Marie Durand", "inbox_uid": "ui"}],
+        "recipients": [
+            {"user_uid": "u2", "name": "Marie Durand", "inbox_uid": "ui", "avatar": shown["u2"]}
+        ],
         "retention_months": 12,
     }
     listing.assert_awaited_once_with("org", "u1", "mar")
@@ -204,3 +210,60 @@ async def test_there_are_no_recipients_while_the_site_does_not_offer_direct_mess
     response = await versioned_client.get("/api/v2/direct-recipients")
 
     assert response.json() == {"recipients": [], "retention_months": 12}
+
+
+async def test_a_member_who_never_touched_the_setting_accepts_direct_messages(versioned_client, world):
+    _signed_in(world, role="registered")
+    world["find_user"].return_value = None
+
+    response = await versioned_client.get("/api/v2/users/u2/contact-inbox")
+
+    assert response.json() == {"uid": "ui", "open": True, "retention_months": 12}
+    world["make_user"].assert_awaited_with("u2", org_uid="org")
+
+
+async def test_a_member_who_opted_out_is_closed(versioned_client, world):
+    _signed_in(world, role="registered")
+    world["make_user"].return_value = USER_INBOX.model_copy(update={"enabled": False})
+
+    response = await versioned_client.get("/api/v2/users/u2/contact-inbox")
+
+    assert response.json() == {"uid": None, "open": False, "retention_months": None}
+
+
+async def test_someone_who_is_not_a_member_has_no_inbox_to_write_to(versioned_client, world):
+    _signed_in(world, role="registered")
+    world["make_user"].side_effect = LookupError("u2")
+
+    response = await versioned_client.get("/api/v2/users/u2/contact-inbox")
+
+    assert response.json() == {"uid": None, "open": False, "retention_months": None}
+
+
+async def test_a_user_reads_their_own_setting_as_open_by_default(versioned_client, world):
+    _signed_in(world)
+    world["find_user"].return_value = None
+
+    response = await versioned_client.get("/api/v2/me/direct-inbox")
+
+    assert response.json()["inbox"] == USER_INBOX.model_dump()
+    world["make_user"].assert_awaited_once_with("u1", org_uid="org")
+
+
+@pytest.mark.parametrize("audience", ["public", "staff"])
+async def test_an_entry_form_may_be_open_to_everyone_or_to_the_team(versioned_client, world, audience):
+    _signed_in(world)
+
+    response = await versioned_client.patch("/api/v2/entries/e1/inbox", json={"enabled": True, "audience": audience})
+
+    assert response.status_code == 200
+    world["update"].assert_awaited_once_with("ei", enabled=True, audience=audience)
+
+
+async def test_an_entry_form_is_never_offered_to_administrators_only(versioned_client, world):
+    _signed_in(world)
+
+    response = await versioned_client.patch("/api/v2/entries/e1/inbox", json={"audience": "administrator"})
+
+    assert response.status_code == 422
+    world["update"].assert_not_awaited()

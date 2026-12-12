@@ -58,6 +58,13 @@ class Message(BaseModel):
     status: Status
     quarantine_reason: str | None
     created_at: datetime
+    delivered_at: datetime | None = None
+    read_at: datetime | None = None
+
+
+class Seen(BaseModel):
+    user_uid: str
+    seen_at: datetime
 
 
 def _live():
@@ -79,7 +86,50 @@ async def get(uid: uuid.UUID) -> Message | None:
 async def listing(inbox_uids: list[str], *, quarantined: bool = False, limit: int = 200) -> list[Message]:
     """The inboxes' messages, newest first; the quarantined ones only when asked for."""
     rows = _live().filter(inbox_uid__in=inbox_uids, quarantine_reason__isnull=not quarantined)
+    found = [Message.model_validate(row, from_attributes=True) async for row in rows.order_by("-created_at")[:limit]]
+    # Listed to a reader: it has reached the recipient. Stamped once.
+    await models.Message.objects.filter(uid__in=[m.uid for m in found], delivered_at__isnull=True).aupdate(
+        delivered_at=timezone.now()
+    )
+    return found
+
+
+async def mark_delivered(uid: uuid.UUID) -> None:
+    """It reached a recipient (a notification email went out): stamped once."""
+    await models.Message.objects.filter(uid=uid, delivered_at__isnull=True).aupdate(delivered_at=timezone.now())
+
+
+async def mark_seen(uid: uuid.UUID, user_uid: str) -> None:
+    """A reader opened the message: recorded once per reader; the first sight is the read time."""
+    now = timezone.now()
+    row = await _live().filter(uid=uid).afirst()
+    if row is None:
+        return
+    await models.MessageSeen.objects.aget_or_create(message=row, user_uid=user_uid)
+    await models.Message.objects.filter(uid=uid, read_at__isnull=True).aupdate(read_at=now)
+    await models.Message.objects.filter(uid=uid, delivered_at__isnull=True).aupdate(delivered_at=now)
+    if row.status == "new":
+        await models.Message.objects.filter(uid=uid, status="new").aupdate(status="read")
+
+
+async def seen_by(uid: uuid.UUID) -> list[Seen]:
+    rows = models.MessageSeen.objects.filter(message_id=uid).order_by("seen_at", "id")
+    return [Seen(user_uid=r.user_uid, seen_at=r.seen_at) async for r in rows]
+
+
+async def sent(user_uid: str, *, limit: int = 200) -> list[Message]:
+    """What this user wrote, newest first, kept even when the recipient deleted it, until they
+    delete their own copy."""
+    rows = models.Message.objects.filter(sender_user_uid=user_uid, sender_deleted_at__isnull=True)
     return [Message.model_validate(row, from_attributes=True) async for row in rows.order_by("-created_at")[:limit]]
+
+
+async def delete_sent(uid: uuid.UUID, user_uid: str) -> bool:
+    """Deletes the sender's own copy only. False: not theirs."""
+    changed = await models.Message.objects.filter(
+        uid=uid, sender_user_uid=user_uid, sender_deleted_at__isnull=True
+    ).aupdate(sender_deleted_at=timezone.now())
+    return changed > 0
 
 
 class Metadata(BaseModel):
@@ -151,6 +201,18 @@ async def unread_counts(inbox_uids: list[str]) -> dict[str, int]:
     return {uid: counts.get(uid, 0) for uid in inbox_uids}
 
 
+async def unwanted_counts(inbox_uids: list[str]) -> dict[str, int]:
+    """The held-back messages of each inbox that nobody has looked at yet."""
+    rows = (
+        _live()
+        .filter(inbox_uid__in=inbox_uids, status="new", quarantine_reason__isnull=False)
+        .values("inbox_uid")
+        .annotate(n=Count("uid"))
+    )
+    counts = {row["inbox_uid"]: row["n"] async for row in rows}
+    return {uid: counts.get(uid, 0) for uid in inbox_uids}
+
+
 async def organizations() -> list[str]:
     """The organizations that hold messages."""
     rows = models.Message.objects.order_by("org_uid").values_list("org_uid", flat=True).distinct()
@@ -158,9 +220,14 @@ async def organizations() -> list[str]:
 
 
 async def purge(org_uid: str, *, retention_months: int) -> int:
-    """Removes the organization's deleted messages and those older than its retention."""
+    """Removes the organization's deleted messages and those older than its retention.
+
+    Direct messages never expire: their user clears them when they choose. Only
+    what they deleted is removed."""
     cutoff = timezone.now() - timedelta(days=round(DAYS_PER_MONTH * retention_months))
-    expired = Q(deleted_at__isnull=False) | Q(created_at__lt=cutoff)
+    # Deleted by the recipient side AND, for a member's message, by its sender too: each keeps their copy.
+    gone = Q(deleted_at__isnull=False) & (Q(sender_user_uid__isnull=True) | Q(sender_deleted_at__isnull=False))
+    expired = gone | (Q(created_at__lt=cutoff) & ~Q(origin_kind="user"))
     removed, _ = await models.Message.objects.filter(expired, org_uid=org_uid).adelete()
     return removed
 

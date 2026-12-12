@@ -138,10 +138,11 @@ async def test_a_user_sees_the_inboxes_they_read_with_unread_counts(versioned_cl
     with (
         patch.object(inboxes, "inboxes_read_by", AsyncMock(return_value=[INBOX])),
         patch.object(store, "unread_counts", AsyncMock(return_value={"i1": 3})),
+        patch.object(store, "unwanted_counts", AsyncMock(return_value={"i1": 2})),
     ):
         response = await versioned_client.get("/api/v2/me/inboxes")
 
-    assert response.json() == [{"inbox": INBOX.model_dump(), "unread": 3, "with_body": False}]
+    assert response.json() == [{"inbox": INBOX.model_dump(), "unread": 3, "unwanted": 2, "with_body": False}]
 
 
 async def test_a_reader_chooses_whether_notifications_carry_the_message(versioned_client, as_user):
@@ -199,3 +200,178 @@ async def test_a_reply_the_sender_cannot_receive_is_refused_with_its_code(versio
     response = await versioned_client.post(f"/api/v2/messages/{UID}/reply", json={"body": "Bonjour"})
 
     assert (response.status_code, response.json()["detail"]["code"]) == (status, refusal.code)
+
+
+@pytest.fixture
+def published():
+    from messaging import live
+
+    with patch.object(live, "publish", AsyncMock()) as publish:
+        yield publish
+
+
+async def test_changing_a_status_tells_the_readers_of_that_inbox(versioned_client, as_user, published):
+    with patch.object(store, "set_status", AsyncMock()):
+        await versioned_client.patch(f"/api/v2/messages/{UID}", json={"status": "read"})
+
+    published.assert_awaited_once_with("i1", "changed", sender_uid=None)
+
+
+async def test_deleting_or_reporting_a_message_tells_them_it_is_gone(versioned_client, as_user, published):
+    with patch.object(store, "delete", AsyncMock()), patch.object(store, "mark_spam", AsyncMock()):
+        await versioned_client.delete(f"/api/v2/messages/{UID}")
+        await versioned_client.post(f"/api/v2/messages/{UID}/spam")
+
+    assert [(c.args, c.kwargs) for c in published.await_args_list] == [
+        (("i1", "removed"), {"sender_uid": None}),
+        (("i1", "removed"), {"sender_uid": None}),
+    ]
+
+
+async def test_a_refused_change_tells_nobody(versioned_client, not_a_reader, published):
+    await versioned_client.delete(f"/api/v2/messages/{UID}")
+
+    published.assert_not_awaited()
+
+
+class FakePubSub:
+    async def subscribe(self, channel):
+        self.channel = channel
+
+    async def unsubscribe(self, channel):
+        pass
+
+    async def aclose(self):
+        pass
+
+
+class FakeRedis:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def pubsub(self):
+        return FakePubSub()
+
+    async def aclose(self):
+        pass
+
+
+async def test_someone_signed_out_gets_no_stream_of_events(versioned_client, as_user):
+    as_user["caller"].return_value = (None, None)
+
+    assert (await versioned_client.get("/api/v2/me/messages/events")).status_code == 401
+
+
+async def test_a_signed_in_user_gets_a_stream_of_the_changes_of_the_inboxes_they_read(versioned_client, as_user, monkeypatch):
+    import redis.asyncio as aioredis
+
+    from messaging import live
+
+    seen = {}
+
+    async def fake_relay(pubsub, pick, event, is_disconnected, stopping):
+        seen.update(event=event, pick=pick, channel=pubsub.channel)
+        yield "retry: 5000\n\n"
+
+    monkeypatch.setattr(aioredis, "Redis", FakeRedis)
+    with (
+        patch("api.routers.messages.relay", fake_relay),
+        patch.object(live, "for_reader", AsyncMock(return_value={"inbox_uid": "i1", "change": "new"})) as for_reader,
+    ):
+        response = await versioned_client.get("/api/v2/me/messages/events")
+        answer = await seen["pick"]("raw")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-accel-buffering"] == "no"
+    assert (seen["event"], seen["channel"]) == ("inbox", live.CHANNEL)
+    assert answer == {"inbox_uid": "i1", "change": "new"}
+    for_reader.assert_awaited_once_with("raw", "u1")
+
+
+async def test_opening_a_message_records_that_this_reader_saw_it(versioned_client, as_user, published):
+    with patch.object(store, "mark_seen", AsyncMock()) as seen:
+        response = await versioned_client.post(f"/api/v2/messages/{UID}/seen")
+
+    assert response.status_code == 204
+    seen.assert_awaited_once_with(UID, "u1")
+    published.assert_awaited_once_with("i1", "changed", sender_uid=None)
+
+
+async def test_only_a_reader_may_say_they_saw_a_message(versioned_client, not_a_reader, published):
+    with patch.object(store, "mark_seen", AsyncMock()) as seen:
+        response = await versioned_client.post(f"/api/v2/messages/{UID}/seen")
+
+    assert response.status_code == 403
+    seen.assert_not_awaited()
+
+
+async def test_a_readers_list_says_who_has_seen_each_message_in_a_shared_inbox(versioned_client, as_user):
+    from datetime import datetime, timezone
+
+    from messaging.store import Seen
+
+    when = datetime(2026, 12, 11, 14, 30, tzinfo=timezone.utc)
+    as_user["readers"].return_value = [
+        Reader(uid="u1", email=None, name="Marie Durand", with_body=False),
+        Reader(uid="u2", email=None, name="Paul Martin", with_body=False),
+    ]
+    with (
+        patch.object(store, "listing", AsyncMock(return_value=[MESSAGE])),
+        patch.object(store, "seen_by", AsyncMock(return_value=[Seen(user_uid="u2", seen_at=when)])),
+        patch("api.routers.messages.user_profile.pictures_for", AsyncMock(return_value={"u2": {"sm": "/m/u2.jpg", "lg": "/m/u2.jpg"}})),
+    ):
+        response = await versioned_client.get("/api/v2/messages?inbox=i1")
+
+    (message,) = response.json()
+    assert message["seen_by"] == [
+        {"user_uid": "u2", "name": "Paul Martin", "avatar": {"sm": "/m/u2.jpg", "lg": "/m/u2.jpg"}, "seen_at": when.isoformat().replace("+00:00", "Z")}
+    ]
+    assert message["shared"] is True
+
+
+async def test_a_private_inbox_shows_no_one_else(versioned_client, as_user):
+    with (
+        patch.object(store, "listing", AsyncMock(return_value=[MESSAGE])),
+        patch.object(store, "seen_by", AsyncMock(return_value=[])),
+    ):
+        response = await versioned_client.get("/api/v2/messages?inbox=i1")
+
+    (message,) = response.json()
+    assert message["shared"] is False and message["seen_by"] == []
+
+
+async def test_the_sent_box_lists_what_the_user_wrote_with_where_it_stands(versioned_client, as_user):
+    sent = MESSAGE.model_copy(update={"sender_user_uid": "u1", "origin_kind": "user"})
+    as_user["readers"].return_value = [Reader(uid="u2", email="u2@x.org", name="Paul Martin", with_body=False)]
+    with patch.object(store, "sent", AsyncMock(return_value=[sent])) as listing:
+        response = await versioned_client.get("/api/v2/me/sent")
+
+    assert response.status_code == 200
+    (message,) = response.json()
+    assert message["uid"] == str(UID)
+    assert message["recipients"] == ["Paul Martin"]
+    listing.assert_awaited_once_with("u1")
+
+
+async def test_the_sent_box_of_a_form_message_names_no_reader(versioned_client, as_user):
+    sent = MESSAGE.model_copy(update={"sender_user_uid": "u1", "origin_kind": "site"})
+    with patch.object(store, "sent", AsyncMock(return_value=[sent])):
+        response = await versioned_client.get("/api/v2/me/sent")
+
+    assert response.json()[0]["recipients"] == []
+
+
+async def test_someone_signed_out_has_no_sent_box(versioned_client, as_user):
+    as_user["caller"].return_value = (None, None)
+
+    assert (await versioned_client.get("/api/v2/me/sent")).status_code == 401
+
+
+@pytest.mark.parametrize("deleted, status", [(True, 204), (False, 404)])
+async def test_the_sender_deletes_their_own_copy_only(versioned_client, as_user, deleted, status):
+    with patch.object(store, "delete_sent", AsyncMock(return_value=deleted)) as delete_sent:
+        response = await versioned_client.delete(f"/api/v2/me/sent/{UID}")
+
+    assert response.status_code == status
+    delete_sent.assert_awaited_once_with(UID, "u1")

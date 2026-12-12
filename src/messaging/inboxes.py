@@ -10,7 +10,10 @@ from pydantic import BaseModel
 
 from api.graph import read, write
 
+# What may be stored: an inbox set to administrators only before that option went still reads so.
 Audience = Literal["public", "staff", "administrator"]
+# What may be chosen now: administrators only makes no sense for a form open to visitors or to a team.
+ChosenAudience = Literal["public", "staff"]
 
 
 class SiteSettings(BaseModel):
@@ -38,6 +41,8 @@ class Recipient(BaseModel):
     user_uid: str
     name: str | None
     inbox_uid: str
+    # Filled by the endpoint, for staff and above, who may see members' pictures.
+    avatar: dict[str, str] | None = None
 
 
 class Reader(Member):
@@ -106,10 +111,13 @@ MATCH (:Entry {uid: $entry})-[:HAS_INBOX]->(i:Inbox {kind: 'entry'})
 RETURN i {.*} AS i
 """
 
+# Direct messages are opt out: a member's inbox is created open the first time it is needed, and
+# only an active member of the organization has one.
 USER_INBOX = """
-MATCH (u:User {uid: $user})
+MATCH (u:User {uid: $user})-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org})
+WITH DISTINCT u
 MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
-ON CREATE SET i.uid = $uid, i.enabled = false, i.audience = 'public', i.orgUid = $org
+ON CREATE SET i.uid = $uid, i.enabled = true, i.audience = 'public', i.orgUid = $org
 RETURN i {.*} AS i
 """
 
@@ -165,11 +173,16 @@ LIMIT 50
 """
 
 # Searched by name only: matching on email would let anyone probe which addresses are members.
+# Every active member accepts direct messages until they opt out, so their inbox is created
+# open when first listed.
 DIRECT_RECIPIENTS = """
-MATCH (u:User)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org}),
-      (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user', enabled: true})
+MATCH (u:User)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org})
 WHERE u.uid <> $me AND ($q = '' OR toLower(coalesce(u.name, '')) CONTAINS $q)
-RETURN DISTINCT u.uid AS user_uid, u.name AS name, i.uid AS inbox_uid
+WITH DISTINCT u
+MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
+ON CREATE SET i.uid = replace(randomUUID(), '-', ''), i.enabled = true, i.audience = 'public', i.orgUid = $org
+WITH u, i WHERE i.enabled = true
+RETURN u.uid AS user_uid, u.name AS name, i.uid AS inbox_uid
 ORDER BY coalesce(u.name, ''), u.uid
 LIMIT 50
 """
@@ -266,7 +279,9 @@ async def find_entry_inbox(entry_uid: str) -> Inbox | None:
 
 
 async def user_inbox(user_uid: str, *, org_uid: str) -> Inbox:
-    """The user's own inbox for direct messages, created closed the first time."""
+    """The member's own inbox for direct messages, created open the first time (opt out).
+
+    LookupError: not an active member of this organization."""
     rows = await write(USER_INBOX, user=user_uid, uid=uuid.uuid4().hex, org=org_uid)
     if not rows:
         raise LookupError(user_uid)
@@ -315,6 +330,6 @@ async def inboxes_read_by(user_uid: str) -> list[Inbox]:
 
 
 async def direct_recipients(org_uid: str, asker_uid: str, query: str) -> list[Recipient]:
-    """The organization's active members who opted in to direct messages, other than the asker."""
-    rows = await read(DIRECT_RECIPIENTS, org=org_uid, me=asker_uid, q=query.strip().lower())
+    """The organization's active members who have not opted out of direct messages, other than the asker."""
+    rows = await write(DIRECT_RECIPIENTS, org=org_uid, me=asker_uid, q=query.strip().lower())
     return [Recipient(**row) for row in rows]

@@ -116,6 +116,10 @@ def world(monkeypatch):
         state["allowed"][key] = state["allowed"].get(key, 0) + 1
         return state["allowed"][key] <= limit
 
+    async def fake_delivered(uid):
+        state.setdefault("delivered", []).append(uid)
+
+    monkeypatch.setattr(store, "mark_delivered", fake_delivered)
     monkeypatch.setattr(store, "get", fake_get)
     monkeypatch.setattr(inboxes, "readers", fake_readers)
     monkeypatch.setattr(bridges, "org_mail_context", fake_context)
@@ -155,3 +159,19 @@ async def test_an_unknown_deleted_or_quarantined_message_notifies_nobody(world, 
     await notify.notify(uid)
 
     assert world["sent"] == []
+
+
+@pytest.mark.no_db
+async def test_an_email_sent_to_a_reader_marks_the_message_delivered(world):
+    await notify.notify(world["message"].uid)
+
+    assert world["delivered"] == [world["message"].uid]
+
+
+@pytest.mark.no_db
+async def test_no_email_sent_means_not_delivered_by_email(world):
+    world["readers"] = [_reader("a", email=None)]
+
+    await notify.notify(world["message"].uid)
+
+    assert world.get("delivered", []) == []

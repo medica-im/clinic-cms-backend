@@ -12,11 +12,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
+from api import user_profile
 from api.auth import check_cookie_jwt
 from api.routers.messages import caller
 from api.routers.site_settings import ContactInbox, org_uid
 from messaging import inboxes
-from messaging.inboxes import Audience, Inbox, Reader, Recipient
+from messaging.inboxes import ChosenAudience, Inbox, Reader, Recipient
 from messaging.intake import may_write
 
 router = APIRouter()
@@ -41,7 +42,7 @@ class Recipients(BaseModel):
 
 class EntryInboxChange(BaseModel):
     enabled: bool | None = None
-    audience: Audience | None = None
+    audience: ChosenAudience | None = None
 
 
 class DirectInboxChange(BaseModel):
@@ -105,18 +106,24 @@ async def user_contact_inbox(user_uid: str, request: Request, jwt: Jwt) -> Conta
     _, me = await caller(request, jwt)
     if me is None or me == user_uid or not (await inboxes.site_settings(org)).user_inbox:
         return CLOSED
-    return await _open(await inboxes.find_user_inbox(user_uid), org, None)
+    try:
+        # Direct messages are opt out: a member's inbox is created open the first time it is needed.
+        inbox = await inboxes.user_inbox(user_uid, org_uid=org)
+    except LookupError:
+        return CLOSED
+    return await _open(inbox, org, None)
 
 
 @router.get("/me/direct-inbox")
 async def get_direct_inbox(request: Request, jwt: Jwt) -> PersonalInbox:
     me = await _signed_in(request, jwt)
-    inbox = await inboxes.find_user_inbox(me)
-    return PersonalInbox(
-        available=(await inboxes.site_settings(await org_uid(request))).user_inbox,
-        inbox=inbox,
-        readers=[],
-    )
+    org = await org_uid(request)
+    available = (await inboxes.site_settings(org)).user_inbox
+    try:
+        inbox = await inboxes.user_inbox(me, org_uid=org) if available else await inboxes.find_user_inbox(me)
+    except LookupError:
+        inbox = None
+    return PersonalInbox(available=available, inbox=inbox, readers=[])
 
 
 @router.patch("/me/direct-inbox")
@@ -125,7 +132,11 @@ async def change_direct_inbox(change: DirectInboxChange, request: Request, jwt: 
     org = await org_uid(request)
     if not (await inboxes.site_settings(org)).user_inbox:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="direct_messages_off")
-    inbox = await inboxes.update_inbox((await inboxes.user_inbox(me, org_uid=org)).uid, enabled=change.enabled)
+    try:
+        mine = await inboxes.user_inbox(me, org_uid=org)
+    except LookupError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    inbox = await inboxes.update_inbox(mine.uid, enabled=change.enabled)
     return PersonalInbox(available=True, inbox=inbox, readers=[])
 
 
@@ -141,4 +152,6 @@ async def direct_recipients(request: Request, jwt: Jwt, q: str = "") -> Recipien
     org = await org_uid(request)
     settings = await inboxes.site_settings(org)
     found = await inboxes.direct_recipients(org, me, q) if settings.user_inbox else []
+    shown = await user_profile.pictures_for([r.user_uid for r in found])
+    found = [r.model_copy(update={"avatar": shown.get(r.user_uid)}) for r in found]
     return Recipients(recipients=found, retention_months=settings.retention_months)

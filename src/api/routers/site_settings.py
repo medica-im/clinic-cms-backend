@@ -14,7 +14,7 @@ from api.neo4j_auth import get_neo4j_role
 from api.utils import get_site_from_request
 from facility.models import Organization
 from messaging import inboxes, store
-from messaging.inboxes import Audience, Inbox, Member, Reader, SiteSettings
+from messaging.inboxes import ChosenAudience, Inbox, Member, Reader, SiteSettings
 from messaging.intake import may_write
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ class SiteSettingsPatch(BaseModel):
     user_inbox: bool | None = None
     retention_months: int | None = Field(default=None, ge=1, le=60)
     contact_enabled: bool | None = None
-    contact_audience: Audience | None = None
+    contact_audience: ChosenAudience | None = None
     # The whole list: users left out stop reading the contact inbox.
     contact_readers: list[str] | None = None
 

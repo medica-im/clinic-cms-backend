@@ -154,6 +154,20 @@ async def test_the_purge_removes_deleted_and_expired_messages_of_that_organizati
     assert await store.get(elsewhere) is not None
 
 
+async def test_the_purge_never_expires_direct_messages_which_their_user_clears_when_they_choose():
+    old_direct = await store.add(_new(origin_kind="user", sender_user_uid="u9"))
+    old_site = await store.add(_new())
+    cleared_direct = await store.add(_new(origin_kind="user"))
+    await _age(old_direct, 40)
+    await _age(old_site, 40)
+    await store.delete(cleared_direct)
+
+    assert await store.purge(ORG, retention_months=12) == 2
+
+    assert await store.get(old_direct) is not None
+    assert await store.get(old_site) is None
+
+
 async def test_a_blocked_sender_is_known_by_email_or_by_address_hash():
     await store.block_sender(INBOX, email="spam@example.org", ip_hash=None)
     await store.block_sender(INBOX, email=None, ip_hash="bad")
@@ -203,3 +217,77 @@ async def test_replacing_a_source_leaves_the_other_sources():
         "https://b.example",
         "https://c.example",
     }
+
+
+async def test_a_message_listed_to_its_readers_is_delivered_once():
+    uid = await store.add(_new())
+    assert (await store.get(uid)).delivered_at is None
+
+    await store.listing([INBOX])
+    first = (await store.get(uid)).delivered_at
+    await store.listing([INBOX])
+
+    assert first is not None
+    assert (await store.get(uid)).delivered_at == first
+
+
+async def test_seeing_a_message_records_each_reader_once_and_the_first_sight_is_the_read_time():
+    uid = await store.add(_new())
+
+    await store.mark_seen(uid, "r1")
+    first = await store.get(uid)
+    await store.mark_seen(uid, "r2")
+    await store.mark_seen(uid, "r1")
+
+    assert first.read_at is not None and first.delivered_at is not None
+    assert (await store.get(uid)).read_at == first.read_at
+    assert [s.user_uid for s in await store.seen_by(uid)] == ["r1", "r2"]
+
+
+async def test_the_sent_box_keeps_a_message_its_recipient_deleted_until_the_sender_deletes_it():
+    kept = await store.add(_new(sender_user_uid="me"))
+    other = await store.add(_new(sender_user_uid="someone"))
+    await store.delete(kept)
+
+    assert [m.uid for m in await store.sent("me")] == [kept]
+
+    assert await store.delete_sent(kept, "me") is True
+    assert await store.sent("me") == []
+    assert await store.delete_sent(other, "me") is False
+
+
+async def test_the_purge_waits_for_both_sides_to_delete_a_member_s_message():
+    both = await store.add(_new(sender_user_uid="me"))
+    recipient_only = await store.add(_new(sender_user_uid="me"))
+    visitor = await store.add(_new())
+    for uid in (both, recipient_only, visitor):
+        await store.delete(uid)
+    await store.delete_sent(both, "me")
+    await store.mark_seen(both, "r1")
+
+    assert await store.purge(ORG, retention_months=12) == 2
+
+    assert [m.uid for m in await store.sent("me")] == [recipient_only]
+    assert await models.MessageSeen.objects.acount() == 0
+
+
+async def test_marking_a_message_delivered_keeps_the_first_time():
+    uid = await store.add(_new())
+
+    await store.mark_delivered(uid)
+    first = (await store.get(uid)).delivered_at
+    await store.mark_delivered(uid)
+
+    assert first is not None and (await store.get(uid)).delivered_at == first
+
+
+async def test_the_unwanted_count_is_the_held_messages_not_yet_looked_at():
+    await store.add(_new())
+    await store.add(_new(quarantine_reason="disposable_email"))
+    seen = await store.add(_new(quarantine_reason="flagged_link"))
+    gone = await store.add(_new(quarantine_reason="many_links"))
+    await store.add(_new(inbox_uid=OTHER, quarantine_reason="disposable_email"))
+    await store.mark_seen(seen, "r1")
+    await store.delete(gone)
+
+    assert await store.unwanted_counts([INBOX, OTHER, "empty"]) == {INBOX: 1, OTHER: 1, "empty": 0}

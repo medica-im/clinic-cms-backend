@@ -69,29 +69,14 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-# How often a stream checks that its client is still there and the server is
-# not stopping, and how often it sends a comment so proxies (60 s read
-# timeout) keep an idle stream open.
-CHECK_EVERY = 1
-HEARTBEAT = 20
-
-
 async def stream_changes(pubsub, organization_uid: str, is_disconnected, stopping):
     """The SSE frames of one invitations list: this organization's changes.
 
-    Ends when the client leaves or the server is stopping -- never holds the
-    process (api/stopping.py); EventSource then reconnects by itself.
-    """
-    yield "retry: 5000\n\n"
-    quiet = 0
-    while not stopping.is_set() and not await is_disconnected():
-        message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=CHECK_EVERY)
-        if message is None:
-            quiet += CHECK_EVERY
-            if quiet >= HEARTBEAT:
-                quiet = 0
-                yield ": ping\n\n"
-            continue
-        change = for_organization(message.get("data"), organization_uid)
-        if change is not None:
-            yield sse("delivery", change)
+    The shared loop is api.sse.relay, imported here and not at the top: the worker
+    publishes from this module and has no FastAPI."""
+    from api.sse import relay
+
+    async for frame in relay(
+        pubsub, lambda raw: for_organization(raw, organization_uid), "delivery", is_disconnected, stopping
+    ):
+        yield frame

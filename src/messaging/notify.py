@@ -75,3 +75,4 @@ async def notify(message_uid: uuid.UUID) -> None:
             continue
         email = compose(message, reader, site)
         bridges.send_email(reader.email, email.subject, email.text, site.organization_id)
+        await store.mark_delivered(message_uid)

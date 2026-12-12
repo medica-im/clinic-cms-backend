@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from django.conf import settings
 from pydantic import BaseModel
 
-from messaging import bridges, inboxes, ratelimit, store
+from messaging import bridges, inboxes, live, ratelimit, store
 from messaging.contact import Problem, check_contact
 from messaging.store import NewMessage, StoredLink
 from messaging.text import clean_body, clean_name, links_in
@@ -107,7 +107,7 @@ async def receive(
             raise Refused(404, "inbox_closed")
     if not may_write(inbox.audience, role) or (inbox.kind == "user" and user_uid is None):
         raise Refused(403, "audience")
-    if submission.website or submission.elapsed_ms < MIN_FILL_MS:
+    if submission.website or (user_uid is None and submission.elapsed_ms < MIN_FILL_MS):
         return None
 
     body = clean_body(submission.body)
@@ -127,7 +127,8 @@ async def receive(
     if problems:
         raise Refused(422, "contact", problems)
 
-    if not await asyncio.to_thread(bridges.altcha_verify, submission.altcha):
+    # A signed-in sender is known and limited by account: the proof of work is for visitors.
+    if user_uid is None and not await asyncio.to_thread(bridges.altcha_verify, submission.altcha):
         raise Refused(400, "altcha")
     hashed = ip_hash(ip)
     for scope, key in (("ip", hashed), ("sender", contact.email or contact.phone or user_uid), ("inbox", inbox.uid)):
@@ -157,6 +158,8 @@ async def receive(
     )
     if reason is None:
         await asyncio.to_thread(bridges.enqueue_notification, uid)
+    # Quarantined too: the unwanted tab shows it.
+    await live.publish(inbox.uid, "new")
     return uid
 
 
@@ -201,4 +204,6 @@ async def reply(
     )
     await store.set_status(message_uid, "answered")
     await asyncio.to_thread(bridges.enqueue_notification, uid)
+    await live.publish(theirs.uid, "new")
+    await live.publish(original.inbox_uid, "changed")
     return uid

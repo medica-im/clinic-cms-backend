@@ -39,6 +39,11 @@ class Message(models.Model):
     ip_hash = models.CharField(max_length=64, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    # What the sender sees, WhatsApp-like: reached a recipient (listed or emailed), first opened.
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    # The sender's own copy: deleted by them, apart from deleted_at, which is the recipient's.
+    sender_deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -53,6 +58,19 @@ class Message(models.Model):
                 condition=Q(deleted_at__isnull=True),
                 name="messaging_message_inbox",
             ),
+        ]
+
+
+class MessageSeen(models.Model):
+    """A reader who opened a message, and when. The first of them is the message's read time."""
+
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="seen")
+    user_uid = models.CharField(max_length=64)
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["message", "user_uid"], name="messaging_seen_once_per_reader"),
         ]
 
 

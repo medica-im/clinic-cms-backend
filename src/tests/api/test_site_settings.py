@@ -144,3 +144,17 @@ async def test_the_contact_page_learns_whether_to_show_the_form(versioned_client
     site["role"].return_value = role
 
     assert (await versioned_client.get("/api/v2/contact-inbox")).json() == expected
+
+
+async def test_the_contact_form_is_never_offered_to_administrators_only(versioned_client, site):
+    response = await versioned_client.patch("/api/v2/site-settings", json={"contact_audience": "administrator"})
+
+    assert response.status_code == 422
+    site["update_inbox"].assert_not_awaited()
+
+
+@pytest.mark.parametrize("audience", ["public", "staff"])
+async def test_the_contact_form_may_be_open_to_everyone_or_to_the_team(versioned_client, site, audience):
+    response = await versioned_client.patch("/api/v2/site-settings", json={"contact_audience": audience})
+
+    assert response.status_code == 200

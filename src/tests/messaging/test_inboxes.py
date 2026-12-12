@@ -223,15 +223,21 @@ async def test_an_entry_message_says_which_person_occupation_and_place_it_is_for
     }
 
 
-async def test_a_user_inbox_belongs_to_that_user_alone(org):
+async def test_a_user_inbox_belongs_to_that_user_alone_and_accepts_messages_until_they_opt_out(org):
     mine = await user_inbox("alice", org_uid="org")
 
-    assert mine == Inbox(uid=mine.uid, kind="user", enabled=False, audience="public", org_uid="org")
+    assert mine == Inbox(uid=mine.uid, kind="user", enabled=True, audience="public", org_uid="org")
     assert await user_inbox("alice", org_uid="org") == mine
     assert await find_user_inbox("alice") == mine
     assert await find_user_inbox("bob") is None
     assert await readers(mine.uid) == [_reader("alice")]
     assert [i.uid for i in await inboxes_read_by("alice")] == [mine.uid]
+
+
+async def test_only_an_active_member_of_the_organization_has_a_user_inbox(org):
+    for uid in ("carol", "dave", "ghost"):
+        with pytest.raises(LookupError):
+            await user_inbox(uid, org_uid="org")
 
 
 async def test_a_reader_whose_access_ends_stops_reading_the_site_inbox(org, neo4j_graph):
@@ -246,27 +252,28 @@ async def test_a_reader_whose_access_ends_stops_reading_the_site_inbox(org, neo4
     assert await inboxes_read_by("alice") == []
 
 
-async def test_the_recipients_are_the_members_who_opted_in_never_the_asker(org, neo4j_graph):
-    for uid in ("alice", "bob", "carol", "dave"):
-        mine = await user_inbox(uid, org_uid="org")
-        await update_inbox(mine.uid, enabled=uid != "bob")
-
-    found = await direct_recipients("org", "alice", "")
-
-    assert [r.name for r in found] == []
+async def test_every_active_member_is_a_recipient_until_they_opt_out_never_the_asker(org):
+    assert [r.name for r in await direct_recipients("org", "alice", "")] == ["Bob"]
     assert [r.name for r in await direct_recipients("org", "bob", "")] == ["Alice"]
 
+    await update_inbox((await user_inbox("alice", org_uid="org")).uid, enabled=False)
 
-async def test_a_recipient_with_no_active_access_or_on_another_site_is_not_offered(org):
-    for uid in ("alice", "carol", "dave"):
-        await update_inbox((await user_inbox(uid, org_uid="org")).uid, enabled=True)
+    assert await direct_recipients("org", "bob", "") == []
 
-    assert [r.name for r in await direct_recipients("org", "bob", "")] == ["Alice"]
+
+async def test_a_recipient_comes_with_an_open_inbox_to_write_to(org):
+    (recipient,) = await direct_recipients("org", "bob", "")
+
+    mine = await find_user_inbox("alice")
+    assert recipient.inbox_uid == mine.uid and mine.enabled is True
+
+
+async def test_a_member_without_active_access_or_on_another_site_is_never_offered(org):
+    names = [r.name for r in await direct_recipients("org", "alice", "")]
+
+    assert names == ["Bob"]
 
 
 async def test_recipients_are_searched_by_name_only_so_no_email_can_be_probed(org):
-    for uid in ("alice", "bob"):
-        await update_inbox((await user_inbox(uid, org_uid="org")).uid, enabled=True)
-
     assert [r.name for r in await direct_recipients("org", "carol", "ali")] == ["Alice"]
     assert await direct_recipients("org", "carol", "alice@example.org") == []

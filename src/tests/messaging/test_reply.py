@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from messaging import bridges, inboxes, intake, store
+from messaging import bridges, inboxes, intake, live, store
 from messaging.inboxes import Inbox
 from messaging.intake import Refused, reply
 from messaging.store import Message
@@ -46,7 +46,7 @@ def _original(**overrides) -> Message:
 
 @pytest.fixture
 def world(monkeypatch):
-    state = {"original": _original(), "notified": [], "statuses": [], "made": []}
+    state = {"original": _original(), "notified": [], "statuses": [], "made": [], "published": []}
 
     async def fake_get(uid):
         return state["original"] if uid == state["original"].uid else None
@@ -58,6 +58,10 @@ def world(monkeypatch):
     async def fake_set_status(uid, status):
         state["statuses"].append((uid, status))
 
+    async def fake_publish(inbox_uid, change):
+        state["published"].append((inbox_uid, change))
+
+    monkeypatch.setattr(live, "publish", fake_publish)
     monkeypatch.setattr(store, "get", fake_get)
     monkeypatch.setattr(store, "set_status", fake_set_status)
     monkeypatch.setattr(inboxes, "user_inbox", fake_user_inbox)
@@ -117,3 +121,9 @@ async def test_an_empty_or_too_long_reply_is_refused(world, body):
 
     assert (refused.value.status, refused.value.code) == (422, "body")
     assert world["statuses"] == []
+
+
+async def test_the_sender_is_told_in_their_own_inbox_and_the_readers_that_it_is_answered(world):
+    await _reply(world)
+
+    assert world["published"] == [(THEIR_INBOX.uid, "new"), ("site", "changed")]

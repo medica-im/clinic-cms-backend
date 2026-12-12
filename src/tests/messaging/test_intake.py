@@ -10,7 +10,7 @@ sender sees the same answer as for a delivered message.
 
 import pytest
 
-from messaging import bridges, inboxes, intake, models, ratelimit, store
+from messaging import bridges, inboxes, intake, live, models, ratelimit, store
 from messaging.contact import Problem
 from messaging.inboxes import Inbox
 from messaging.intake import Refused, Submission, ip_hash, receive
@@ -55,6 +55,12 @@ def world(monkeypatch):
     monkeypatch.setattr(bridges, "receives_mail", lambda domain: True)
     monkeypatch.setattr(bridges, "suggest_domain", lambda domain: None)
     state["notified"] = []
+    state["published"] = []
+
+    async def fake_publish(inbox_uid, change):
+        state["published"].append((inbox_uid, change))
+
+    monkeypatch.setattr(live, "publish", fake_publish)
     monkeypatch.setattr(bridges, "enqueue_notification", lambda uid: state["notified"].append(uid))
     return state
 
@@ -339,3 +345,54 @@ async def test_a_signed_in_sender_is_limited_by_their_account_since_they_have_no
     await receive(_sub(email=None, phone=None), ip=IP, user_uid="u1", role="staff", user_name="Marie")
 
     assert "sender:u1" in keys
+
+
+async def test_a_stored_message_tells_its_inbox_readers_a_new_one_arrived(world):
+    await receive(_sub(), ip=IP, user_uid=None, role=None)
+
+    assert world["published"] == [("i1", "new")]
+
+
+async def test_a_quarantined_message_is_announced_too_since_the_unwanted_tab_shows_it(world):
+    await store.replace_disposable_domains(["yopmail.com"])
+
+    await receive(_sub(email="jean@yopmail.com"), ip=IP, user_uid=None, role=None)
+
+    assert world["published"] == [("i1", "new")]
+
+
+async def test_a_dropped_robot_announces_nothing(world):
+    await receive(_sub(website="robot"), ip=IP, user_uid=None, role=None)
+
+    assert world["published"] == []
+
+
+async def test_a_signed_in_sender_is_not_asked_for_a_proof_of_work(world):
+    world["altcha"] = False
+
+    await receive(_sub(altcha=""), ip=IP, user_uid="u1", role="staff", user_name="Marie Durand")
+
+    assert len(await _stored()) == 1
+    assert world["altcha_calls"] == 0
+
+
+async def test_a_signed_out_sender_still_is(world):
+    world["altcha"] = False
+
+    refused = await _refusal(_sub(altcha=""))
+
+    assert (refused.status, refused.code) == (400, "altcha")
+
+
+async def test_a_signed_in_sender_who_writes_fast_is_not_taken_for_a_robot(world):
+    await receive(_sub(elapsed_ms=500), ip=IP, user_uid="u1", role="staff", user_name="Marie Durand")
+
+    assert len(await _stored()) == 1
+
+
+async def test_an_inbox_stored_as_administrators_only_before_the_option_went_is_still_honoured(world):
+    world["inbox"] = world["inbox"].model_copy(update={"audience": "administrator"})
+
+    assert (await _refusal(_sub(), role="staff")).code == "audience"
+    await receive(_sub(), ip=IP, user_uid="u1", role="administrator")
+    assert len(await _stored()) == 1
