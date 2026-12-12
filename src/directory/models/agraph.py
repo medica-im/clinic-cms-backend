@@ -510,6 +510,14 @@ class Directory(AsyncStructuredNode):
         choices={r: r for r in ("anonymous", "staff", "administrator", "superuser")},
     )
 
+    # Who sees « À corriger sur cette fiche » on an entry page in edit mode:
+    # nobody (off), superusers, administrators and up, or the entry's owner or
+    # creator and up. Absent on older nodes: queries read coalesce(..., 'off').
+    quality_box = StringProperty(
+        default="off",
+        choices={r: r for r in ("off", "superuser", "administrator", "owner")},
+    )
+
 
 class Monkey(AsyncStructuredNode):
     uid = UniqueIdProperty()

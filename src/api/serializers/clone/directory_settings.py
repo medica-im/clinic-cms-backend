@@ -9,14 +9,15 @@ from directory.facet_selectors import facet_selectors_of, set_facet_selectors
 
 #: Applied unless unticked: they decide what the directory shows.
 DEFAULT_APPLIED = frozenset({"lists_needs", "offered_types"})
-KEYS = ("lists_needs", "offered_types", "list_owner_entry", "minimum_role", "facet_selectors")
+KEYS = ("lists_needs", "offered_types", "list_owner_entry", "minimum_role", "quality_box", "facet_selectors")
 
 READ = """
 MATCH (d:Directory {name: $name})
 OPTIONAL MATCH (d)-[:LISTS_NEED]->(n:Need)
 WITH d, collect(DISTINCT n.slug) AS needs
 OPTIONAL MATCH (d)-[:OFFERS_EFFECTOR_TYPE]->(t:EffectorType)
-RETURN needs, collect(DISTINCT t.name_fr), coalesce(d.list_owner_entry, true), coalesce(d.minimum_role, 'anonymous')
+RETURN needs, collect(DISTINCT t.name_fr), coalesce(d.list_owner_entry, true), coalesce(d.minimum_role, 'anonymous'),
+       coalesce(d.quality_box, 'off')
 """
 
 #: (relationship, label, key property) of each set.
@@ -30,9 +31,9 @@ async def read(name: str) -> DirectorySnapshot | None:
     rows, _ = await adb.cypher_query(READ, {"name": name}, resolve_objects=False)
     if not rows:
         return None
-    needs, types, listed, role = rows[0]
+    needs, types, listed, role, box = rows[0]
     return DirectorySnapshot(lists_needs=sorted(needs), offered_types=sorted(types),
-                             list_owner_entry=listed, minimum_role=role,
+                             list_owner_entry=listed, minimum_role=role, quality_box=box,
                              facet_selectors=await facet_selectors_of(name))
 
 
@@ -88,6 +89,9 @@ async def apply(name: str, source: DirectorySnapshot, keys: list[str], *, main: 
         else:
             await adb.cypher_query("MATCH (d:Directory {name: $name}) SET d.minimum_role = $v",
                                    {"name": name, "v": source.minimum_role})
+    if "quality_box" in keys:
+        await adb.cypher_query("MATCH (d:Directory {name: $name}) SET d.quality_box = $v",
+                               {"name": name, "v": source.quality_box})
     if "facet_selectors" in keys:
         await set_facet_selectors(name, source.facet_selectors)
     return warnings

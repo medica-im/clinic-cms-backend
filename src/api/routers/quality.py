@@ -1,7 +1,9 @@
 """What an entry, or a whole directory, is missing: the quality controls (directory/quality.py).
 
-    GET /entries/{uid}/quality         the problems of one entry, for whoever may edit it: its
-                                       owner or creator, administrators and superusers
+    GET /entries/{uid}/quality         the problems of one entry, for whom its directory shows
+                                       them (Directory.quality_box): nobody, superusers,
+                                       administrators and up, or the entry's owner or creator
+                                       and up
     GET /directories/{name}/quality    the directory's problems by rule, for administrators and
                                        superusers, and only for a directory of the caller's site
 
@@ -68,6 +70,23 @@ async def quality_caller(request: Request, jwt: dict, entry_uid: str | None = No
     return QualityCaller(role=role, connected=connected, site=site)
 
 
+#: Who sees the box at each level of Directory.quality_box; `owner` also takes whoever is connected to the entry.
+BOX_ROLES = {
+    "superuser": {"superuser"},
+    "administrator": {"administrator", "superuser"},
+    "owner": {"administrator", "superuser"},
+}
+
+
+async def quality_box_of(entry_uid: str) -> str | None:
+    """The level its directory shows the box at (off when it never said), or None for an unknown entry."""
+    rows = await read(
+        "MATCH (d:Directory)-[:HAS_ENTRY]->(:Entry {uid: $e}) RETURN coalesce(d.quality_box, 'off') AS level LIMIT 1",
+        e=entry_uid,
+    )
+    return rows[0]["level"] if rows else None
+
+
 async def directory_is_of_site(name: str, site) -> bool:
     from directory.models import Directory
 
@@ -77,7 +96,12 @@ async def directory_is_of_site(name: str, site) -> bool:
 @router.get("/entries/{uid}/quality", response_model=list[Problem])
 async def get_entry_quality(uid: str, request: Request, jwt: Annotated[dict, Depends(JWT)]):
     caller = await quality_caller(request, jwt, uid)
-    if not (caller.role in ("administrator", "superuser") or caller.connected):
+    level = await quality_box_of(uid)
+    if level is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Entry not found")
+    if level == "off":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "not_shown"})
+    if not (caller.role in BOX_ROLES[level] or (level == "owner" and caller.connected)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "not_allowed"})
     facts = await entry_facts(uid)
     if facts is None:

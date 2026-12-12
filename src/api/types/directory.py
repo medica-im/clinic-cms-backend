@@ -5,6 +5,10 @@ from pydantic import BaseModel, Field
 # The roles of directory.models Directory.minimum_role, least first.
 MinimumRole = Literal["anonymous", "staff", "administrator", "superuser"]
 
+# Who sees « À corriger sur cette fiche » on an entry page (directory.models Directory.quality_box):
+# nobody, superusers, administrators and up, or the entry's owner or creator and up.
+QualityBox = Literal["off", "superuser", "administrator", "owner"]
+
 # What a card in the list shows of an entry's place (directory.models Setting.card_address).
 CardAddress = Literal["link", "address"]
 
@@ -82,6 +86,8 @@ class DirectorySettings(BaseModel):
     main: bool = False
     # The least role that may list it when reached as a sibling (?directory=).
     minimum_role: MinimumRole = "anonymous"
+    # Off until someone turns it on.
+    quality_box: QualityBox = "off"
     # How its cards show an entry's place, and whether the full address carries map buttons.
     card_address: CardAddress = "link"
     list_navigation: bool = False
@@ -95,6 +101,7 @@ class DirectorySettingsUpdate(BaseModel):
     """Only the fields sent are changed."""
     list_owner_entry: bool | None = None
     minimum_role: MinimumRole | None = None
+    quality_box: QualityBox | None = None
     card_address: CardAddress | None = None
     list_navigation: bool | None = None
     card_name_and_label: bool | None = None

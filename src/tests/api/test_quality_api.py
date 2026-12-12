@@ -1,7 +1,9 @@
 """The HTTP contract of the quality controls.
 
-    GET /api/v2/entries/{uid}/quality         what one entry is missing: its owner or creator,
-                                              administrators and superusers
+    GET /api/v2/entries/{uid}/quality         what one entry is missing, for whom the entry's
+                                              directory shows it (Directory.quality_box): nobody
+                                              (off, the default), superusers, administrators and
+                                              up, or the entry's owner or creator and up
     GET /api/v2/directories/{name}/quality    the whole directory, by rule: administrators and
                                               superusers
 
@@ -34,6 +36,13 @@ def caller(role, connected=False):
         "api.routers.quality.quality_caller",
         AsyncMock(return_value=SimpleNamespace(role=role, connected=connected, site=object())),
     )
+
+
+@pytest.fixture(autouse=True)
+def box():
+    """The level of the entry's directory: `owner` unless a test says otherwise."""
+    with patch("api.routers.quality.quality_box_of", AsyncMock(return_value="owner")) as level:
+        yield level
 
 
 def of_site(answer=True):
@@ -75,6 +84,36 @@ async def test_someone_who_is_neither_connected_to_the_entry_nor_an_administrato
     assert response.status_code == 403
 
 
+async def test_a_directory_that_shows_no_box_refuses_even_a_superuser(versioned_client, signed_in, box):
+    box.return_value = "off"
+    with caller("superuser"), patch("api.routers.quality.entry_facts", AsyncMock(return_value=facts())):
+        response = await versioned_client.get(f"/entries/{UID}/quality")
+    assert response.status_code == 403
+    assert response.json()["detail"] == {"code": "not_shown"}
+
+
+@pytest.mark.parametrize(
+    ("level", "role", "connected", "allowed"),
+    [
+        ("superuser", "superuser", False, True),
+        ("superuser", "administrator", False, False),
+        ("superuser", "staff", True, False),
+        ("administrator", "superuser", False, True),
+        ("administrator", "administrator", False, True),
+        ("administrator", "staff", True, False),
+        ("owner", "superuser", False, True),
+        ("owner", "administrator", False, True),
+        ("owner", "staff", True, True),
+        ("owner", "staff", False, False),
+    ],
+)
+async def test_the_directory_says_who_sees_the_box(versioned_client, signed_in, box, level, role, connected, allowed):
+    box.return_value = level
+    with caller(role, connected=connected), patch("api.routers.quality.entry_facts", AsyncMock(return_value=facts())):
+        response = await versioned_client.get(f"/entries/{UID}/quality")
+    assert response.status_code == (200 if allowed else 403)
+
+
 async def test_an_unknown_entry_is_a_404(versioned_client, signed_in):
     with caller("superuser"), patch("api.routers.quality.entry_facts", AsyncMock(return_value=None)):
         response = await versioned_client.get(f"/entries/{UID}/quality")
@@ -97,3 +136,10 @@ async def test_an_administrator_reads_the_directories_of_their_site_not_another_
         response = await versioned_client.get("/directories/elsewhere/quality")
     assert response.status_code == 403
     report.assert_not_called()
+
+
+async def test_an_entry_in_no_directory_is_a_404_whatever_the_role(versioned_client, signed_in, box):
+    box.return_value = None
+    with caller("superuser"):
+        response = await versioned_client.get(f"/entries/{UID}/quality")
+    assert response.status_code == 404

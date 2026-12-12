@@ -132,6 +132,7 @@ class DirectorySnapshot(BaseModel):
     offered_types: list[str] = Field(default_factory=list)
     list_owner_entry: bool = True
     minimum_role: str = "anonymous"
+    quality_box: str = "off"
     #: The facet selectors its list offers (directory/facet_selectors.py), in the vocabulary's order.
     facet_selectors: list[str] = Field(default_factory=list)
 

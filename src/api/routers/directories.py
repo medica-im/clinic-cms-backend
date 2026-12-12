@@ -40,14 +40,16 @@ WITH d, head(collect({uid: o.uid, label: ef.name_fr})) AS owner
 OPTIONAL MATCH (d)-[:OFFERS_EFFECTOR_TYPE]->(t:EffectorType)
 WITH d, owner, t ORDER BY t.name_fr
 WITH d, owner, [x IN collect({uid: t.uid, label: t.name_fr}) WHERE x.uid IS NOT NULL] AS types
-RETURN d.uid, d.name, coalesce(d.list_owner_entry, true), owner, types, coalesce(d.minimum_role, 'anonymous')
+RETURN d.uid, d.name, coalesce(d.list_owner_entry, true), owner, types, coalesce(d.minimum_role, 'anonymous'),
+       coalesce(d.quality_box, 'off')
 ORDER BY d.name
 """
 
 SET_DIRECTORY = """
 MATCH (d:Directory {uid: $uid}) WHERE d.name IN $names
 SET d.list_owner_entry = CASE WHEN $listed IS NULL THEN d.list_owner_entry ELSE $listed END,
-    d.minimum_role = CASE WHEN $role IS NULL THEN d.minimum_role ELSE $role END
+    d.minimum_role = CASE WHEN $role IS NULL THEN d.minimum_role ELSE $role END,
+    d.quality_box = CASE WHEN $box IS NULL THEN d.quality_box ELSE $box END
 RETURN d.name
 """
 
@@ -133,10 +135,11 @@ async def _settings(names: dict[str, str], site) -> list[DirectorySettings]:
             effector_types=[OfferedEffectorType(**t) for t in types],
             main=name == main,
             minimum_role=minimum_role,
+            quality_box=quality_box,
             facet_selectors=selectors.get(name, []),
             **display.get(name, {}),
         )
-        for uid, name, listed, owner, types, minimum_role in rows
+        for uid, name, listed, owner, types, minimum_role, quality_box in rows
     ]
 
 
@@ -167,7 +170,9 @@ async def update_directory(
     site, role = caller
     # The whole request is refused, not just its superuser part: a 200 for a
     # request only partly carried out would hide the half that was dropped.
-    if role not in OWNER_SWITCH_ROLES and (body.list_owner_entry is not None or body.minimum_role is not None):
+    if role not in OWNER_SWITCH_ROLES and (
+        body.list_owner_entry is not None or body.minimum_role is not None or body.quality_box is not None
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
     name, names = await _one_of_this_site(uid, site)
     if body.minimum_role is not None and name == await _main_name(site):
@@ -177,7 +182,7 @@ async def update_directory(
         )
     await adb.cypher_query(
         SET_DIRECTORY,
-        {"uid": uid, "names": list(names), "listed": body.list_owner_entry, "role": body.minimum_role},
+        {"uid": uid, "names": list(names), "listed": body.list_owner_entry, "role": body.minimum_role, "box": body.quality_box},
         resolve_objects=False,
     )
     if body.list_owner_entry is not None:
