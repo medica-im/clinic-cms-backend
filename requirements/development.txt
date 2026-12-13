@@ -24,7 +24,7 @@ colorlog==6.12.0
     # via
     #   -c requirements/common.txt
     #   -r requirements/development.in
-django==5.2.19
+django==5.2.20
     # via
     #   -c requirements/common.txt
     #   django-cors-headers
