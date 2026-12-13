@@ -100,14 +100,14 @@ async def test_another_organizations_invitation_is_not_sent(versioned_client, re
 @pytest.mark.parametrize(
     "node, latest, code",
     [
-        (_node(redeemedAt=1790000000000), {}, "used"),
-        (_node(active=False), {}, "disabled"),
-        (_node(), {UID: SimpleNamespace(status="queued", error="", updated=timezone.now())}, "already_queued"),
+        (_node(redeemedAt=1790000000000), dict, "used"),
+        (_node(active=False), dict, "disabled"),
+        (_node(), lambda: {UID: SimpleNamespace(status="queued", error="", updated=timezone.now())}, "already_queued"),
     ],
     ids=["used", "disabled", "already_queued"],
 )
 async def test_a_refusal_is_a_409_with_its_code(versioned_client, resend, node, latest, code):
-    resend["node"], resend["latest"] = node, latest
+    resend["node"], resend["latest"] = node, latest()
 
     response = await versioned_client.post(URL)
 
