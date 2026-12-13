@@ -1,0 +1,32 @@
+# Posts each new Dependabot PR to ntfy: high priority for a security update, the
+# lowest for the rest (infra docs/version-watch.md).
+name: Dependabot PR to ntfy
+on:
+  pull_request:
+    types: [opened, reopened, labeled]
+permissions: {}
+jobs:
+  notify:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]'
+      && (github.event.action != 'labeled' || github.event.label.name == 'security')
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          SECURITY: ${{ contains(github.event.pull_request.labels.*.name, 'security') }}
+          REPO: ${{ github.event.repository.name }}
+          TITLE: ${{ github.event.pull_request.title }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ "$SECURITY" = true ]; then
+            priority=4 tags=warning prefix="Security: "
+          else
+            priority=1 tags=package prefix=""
+          fi
+          curl -fsS --retry 3 \
+            -H "Authorization: Bearer $NTFY_TOKEN" \
+            -H "Title: [github] $prefix$REPO: $TITLE" \
+            -H "Priority: $priority" -H "Tags: $tags" -H "Click: $URL" \
+            -d "$TITLE
+          $URL" https://ntfy.medica.im/version-watch

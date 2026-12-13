@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: pip
     directory: /requirements
     schedule:
-      interval: weekly
+      interval: daily
     groups:
       minor-and-patch:
         update-types:
@@ -11,5 +11,23 @@ updates:
           - patch
     ignore:
       - dependency-name: django
+        update-types:
+          - version-update:semver-major
+  # The image pins of the compose files. dhi.io is a private registry: Dependabot
+  # cannot read it, infra's version-watch follows the Postgres pin. Neo4j stays
+  # on its 5.26 LTS line.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: daily
+    ignore:
+      - dependency-name: neo4j
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      - dependency-name: rabbitmq
+        update-types:
+          - version-update:semver-major
+      - dependency-name: redis
         update-types:
           - version-update:semver-major
