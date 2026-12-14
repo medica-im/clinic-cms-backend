@@ -106,7 +106,10 @@ async def user_contact_inbox(user_uid: str, request: Request, jwt: Jwt) -> Conta
     _, me = await caller(request, jwt)
     if me is None or me == user_uid or not (await inboxes.site_settings(org)).user_inbox:
         return CLOSED
-    mine = await inboxes.find_user_inbox(me)
+    # Direct messages stay between members of the site's organization.
+    if not await inboxes.is_member(me, org):
+        return CLOSED
+    mine = await inboxes.find_user_inbox(me, org_uid=org)
     if mine is not None and not mine.enabled:
         return CLOSED
     try:
@@ -123,7 +126,7 @@ async def get_direct_inbox(request: Request, jwt: Jwt) -> PersonalInbox:
     org = await org_uid(request)
     available = (await inboxes.site_settings(org)).user_inbox
     try:
-        inbox = await inboxes.user_inbox(me, org_uid=org) if available else await inboxes.find_user_inbox(me)
+        inbox = await inboxes.user_inbox(me, org_uid=org) if available else await inboxes.find_user_inbox(me, org_uid=org)
     except LookupError:
         inbox = None
     return PersonalInbox(available=available, inbox=inbox, readers=[])
@@ -154,7 +157,7 @@ async def direct_recipients(request: Request, jwt: Jwt, q: str = "") -> Recipien
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     org = await org_uid(request)
     settings = await inboxes.site_settings(org)
-    mine = await inboxes.find_user_inbox(me)
+    mine = await inboxes.find_user_inbox(me, org_uid=org)
     # Opting out of internal messages stops sending too.
     writes = settings.user_inbox and (mine is None or mine.enabled)
     found = await inboxes.direct_recipients(org, me, q) if writes else []

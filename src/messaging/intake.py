@@ -94,21 +94,32 @@ async def receive(
     ip: str,
     user_uid: str | None,
     role: str | None,
+    org: str,
     user_name: str | None = None,
     site: str = "",
 ) -> uuid.UUID | None:
-    """The stored message's uid, or None when it was dropped. Refused: the sender can act on it."""
+    """The stored message's uid, or None when it was dropped. Refused: the sender can act on it.
+
+    `org` is the organization of the site the message is written through: it is written to that
+    organization's inboxes, between its members, and belongs to it."""
     inbox = await inboxes.inbox(submission.inbox_uid)
     if inbox is None or not inbox.enabled:
         raise Refused(404, "inbox_closed")
+    # Every inbox belongs to one organization, a member's own included: they have one in each.
+    if inbox.org_uid != org:
+        raise Refused(404, "inbox_closed")
+    if inbox.kind == "user" and not all([await inboxes.is_member(owner.uid, org) for owner in await inboxes.readers(inbox.uid)]):
+        raise Refused(404, "inbox_closed")
     if inbox.kind != "site":
-        offered = await inboxes.site_settings(inbox.org_uid)
+        offered = await inboxes.site_settings(org)
         if not (offered.entry_forms if inbox.kind == "entry" else offered.user_inbox):
             raise Refused(404, "inbox_closed")
     if not may_write(inbox.audience, role) or (inbox.kind == "user" and user_uid is None):
         raise Refused(403, "audience")
     if inbox.kind == "user":
-        mine = await inboxes.find_user_inbox(user_uid)
+        if not await inboxes.is_member(user_uid, org):
+            raise Refused(403, "audience")
+        mine = await inboxes.find_user_inbox(user_uid, org_uid=org)
         if mine is not None and not mine.enabled:
             raise Refused(409, "direct_messages_off")
     if submission.website or (user_uid is None and submission.elapsed_ms < MIN_FILL_MS):
@@ -146,7 +157,7 @@ async def receive(
     uid = await store.add(
         NewMessage(
             inbox_uid=inbox.uid,
-            org_uid=inbox.org_uid,
+            org_uid=org,
             origin_kind=inbox.kind,
             origin={"site": site} | (await inboxes.entry_origin(inbox.uid) if inbox.kind == "entry" else {}),
             sender_user_uid=user_uid,
@@ -189,7 +200,7 @@ async def reply(
     body = clean_body(body)
     if not body or len(body) > MAX_BODY:
         raise Refused(422, "body")
-    mine = await inboxes.find_user_inbox(reader_uid)
+    mine = await inboxes.find_user_inbox(reader_uid, org_uid=original.org_uid)
     if mine is not None and not mine.enabled:
         raise Refused(409, "direct_messages_off")
     try:

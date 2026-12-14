@@ -83,9 +83,14 @@ async def get(uid: uuid.UUID) -> Message | None:
     return Message.model_validate(row, from_attributes=True) if row else None
 
 
-async def listing(inbox_uids: list[str], *, quarantined: bool = False, limit: int = 200) -> list[Message]:
-    """The inboxes' messages, newest first; the quarantined ones only when asked for."""
-    rows = _live().filter(inbox_uid__in=inbox_uids, quarantine_reason__isnull=not quarantined)
+async def listing(
+    inbox_uids: list[str], *, org_uid: str, quarantined: bool = False, limit: int = 200
+) -> list[Message]:
+    """The inboxes' messages written through this organization, newest first; the quarantined ones
+    only when asked for. A member's own inbox serves all their organizations."""
+    rows = _live().filter(
+        inbox_uid__in=inbox_uids, org_uid=org_uid, quarantine_reason__isnull=not quarantined
+    )
     found = [Message.model_validate(row, from_attributes=True) async for row in rows.order_by("-created_at")[:limit]]
     # Listed to a reader: it has reached the recipient. Stamped once.
     await models.Message.objects.filter(uid__in=[m.uid for m in found], delivered_at__isnull=True).aupdate(
@@ -117,10 +122,10 @@ async def seen_by(uid: uuid.UUID) -> list[Seen]:
     return [Seen(user_uid=r.user_uid, seen_at=r.seen_at) async for r in rows]
 
 
-async def sent(user_uid: str, *, limit: int = 200) -> list[Message]:
-    """What this user wrote, newest first, kept even when the recipient deleted it, until they
-    delete their own copy."""
-    rows = models.Message.objects.filter(sender_user_uid=user_uid, sender_deleted_at__isnull=True)
+async def sent(user_uid: str, *, org_uid: str, limit: int = 200) -> list[Message]:
+    """What this user wrote through this organization, newest first, kept even when the recipient
+    deleted it, until they delete their own copy."""
+    rows = models.Message.objects.filter(sender_user_uid=user_uid, org_uid=org_uid, sender_deleted_at__isnull=True)
     return [Message.model_validate(row, from_attributes=True) async for row in rows.order_by("-created_at")[:limit]]
 
 
@@ -190,10 +195,10 @@ def mark_spam(uid: uuid.UUID) -> str | None:
         return row.inbox_uid
 
 
-async def unread_counts(inbox_uids: list[str]) -> dict[str, int]:
+async def unread_counts(inbox_uids: list[str], *, org_uid: str) -> dict[str, int]:
     rows = (
         _live()
-        .filter(inbox_uid__in=inbox_uids, status="new", quarantine_reason__isnull=True)
+        .filter(inbox_uid__in=inbox_uids, org_uid=org_uid, status="new", quarantine_reason__isnull=True)
         .values("inbox_uid")
         .annotate(n=Count("uid"))
     )
@@ -201,11 +206,11 @@ async def unread_counts(inbox_uids: list[str]) -> dict[str, int]:
     return {uid: counts.get(uid, 0) for uid in inbox_uids}
 
 
-async def unwanted_counts(inbox_uids: list[str]) -> dict[str, int]:
-    """The held-back messages of each inbox that nobody has looked at yet."""
+async def unwanted_counts(inbox_uids: list[str], *, org_uid: str) -> dict[str, int]:
+    """The held-back messages of each inbox, written through this organization, that nobody has looked at yet."""
     rows = (
         _live()
-        .filter(inbox_uid__in=inbox_uids, status="new", quarantine_reason__isnull=False)
+        .filter(inbox_uid__in=inbox_uids, org_uid=org_uid, status="new", quarantine_reason__isnull=False)
         .values("inbox_uid")
         .annotate(n=Count("uid"))
     )

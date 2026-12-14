@@ -28,7 +28,7 @@ BODY = {
 
 @pytest.fixture
 def caller():
-    signed_out = Sender(role=None, user_uid=None, name=None, site="msp.example")
+    signed_out = Sender(role=None, user_uid=None, name=None, site="msp.example", org="org")
     with patch("api.routers.messages.sender", AsyncMock(return_value=signed_out)) as found:
         yield found
 
@@ -42,7 +42,7 @@ async def test_a_stored_or_dropped_message_gets_the_same_202(versioned_client, c
 
 
 async def test_the_sender_is_identified_and_located(versioned_client, caller):
-    caller.return_value = Sender(role="staff", user_uid="u1", name="Marie Durand", site="msp.example")
+    caller.return_value = Sender(role="staff", user_uid="u1", name="Marie Durand", site="msp.example", org="org")
     with patch.object(intake, "receive", AsyncMock(return_value=None)) as receive:
         await versioned_client.post("/api/v2/messages", json=BODY)
 
@@ -54,6 +54,7 @@ async def test_the_sender_is_identified_and_located(versioned_client, caller):
         "role": "staff",
         "user_name": "Marie Durand",
         "site": "msp.example",
+        "org": "org",
     }
 
 

@@ -19,6 +19,13 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.django_d
 IP = "203.0.113.7"
 
 
+@pytest.fixture(autouse=True)
+def through_the_organizations_site():
+    """Every request comes through the organization's own site."""
+    with patch("api.routers.messages.site_org", AsyncMock(return_value="org")):
+        yield
+
+
 @pytest.fixture
 async def site(neo4j_graph, monkeypatch):
     """One organization with three members; its contact inbox is open and read by nobody yet."""
@@ -57,7 +64,7 @@ def _submission(inbox_uid, email, body="Bonjour, une question."):
 
 
 async def _send(site, email):
-    return await receive(_submission(site["inbox"], email), ip=IP, user_uid=None, role=None, site="msp.example")
+    return await receive(_submission(site["inbox"], email), ip=IP, org="org", user_uid=None, role=None, site="msp.example")
 
 
 async def _read(client, inbox_uid, reader, quarantined):
@@ -183,8 +190,8 @@ async def test_without_naming_an_inbox_a_reader_gets_every_inbox_they_read_and_n
     mine = await inboxes.user_inbox("alice", org_uid="org")
     bobs = await inboxes.user_inbox("bob", org_uid="org")
     from_form = await _send(site, "jean@example.org")
-    direct = await receive(_submission(mine.uid, None), ip=IP, user_uid="bob", role="staff", user_name="Bob")
-    await receive(_submission(bobs.uid, None), ip=IP, user_uid="alice", role="staff", user_name="Alice")
+    direct = await receive(_submission(mine.uid, None), ip=IP, org="org", user_uid="bob", role="staff", user_name="Bob")
+    await receive(_submission(bobs.uid, None), ip=IP, org="org", user_uid="alice", role="staff", user_name="Alice")
 
     with patch("api.routers.messages.caller", AsyncMock(return_value=("staff", "alice"))):
         everything = (await versioned_client.get("/api/v2/messages")).json()

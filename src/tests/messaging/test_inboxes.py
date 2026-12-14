@@ -21,6 +21,7 @@ from messaging.inboxes import (
     find_user_inbox,
     inbox,
     inboxes_read_by,
+    is_member,
     members,
     readers,
     set_site_inbox_readers,
@@ -264,10 +265,18 @@ async def test_a_user_inbox_belongs_to_that_user_alone_and_accepts_messages_unti
 
     assert mine == Inbox(uid=mine.uid, kind="user", enabled=True, audience="public", org_uid="org")
     assert await user_inbox("alice", org_uid="org") == mine
-    assert await find_user_inbox("alice") == mine
-    assert await find_user_inbox("bob") is None
+    assert await find_user_inbox("alice", org_uid="org") == mine
+    assert await find_user_inbox("bob", org_uid="org") is None
     assert await readers(mine.uid) == [_reader("alice")]
     assert [i.uid for i in await inboxes_read_by("alice")] == [mine.uid]
+
+
+async def test_a_member_is_one_with_an_active_access_to_that_organization(org):
+    assert await is_member("bob", "org")
+    assert not await is_member("carol", "org")  # access no longer active
+    assert not await is_member("dave", "org")  # a member of another organization
+    assert await is_member("dave", "other")
+    assert not await is_member("ghost", "org")
 
 
 async def test_only_an_active_member_of_the_organization_has_a_user_inbox(org):
@@ -312,7 +321,7 @@ async def test_opting_out_of_internal_messages_leaves_the_entry_and_site_forms_a
 async def test_a_recipient_comes_with_an_open_inbox_to_write_to(org):
     (recipient,) = await direct_recipients("org", "bob", "")
 
-    mine = await find_user_inbox("alice")
+    mine = await find_user_inbox("alice", org_uid="org")
     assert recipient.inbox_uid == mine.uid and mine.enabled is True
 
 
@@ -325,3 +334,65 @@ async def test_a_member_without_active_access_or_on_another_site_is_never_offere
 async def test_recipients_are_searched_by_name_only_so_no_email_can_be_probed(org):
     assert [r.name for r in await direct_recipients("org", "carol", "ali")] == ["Alice"]
     assert await direct_recipients("org", "carol", "alice@example.org") == []
+
+
+# Each organization's messaging is sealed off from the others': a member of two organizations has
+# one direct inbox in each, written to, read, opted out of and listed for that organization alone.
+
+
+async def _member_of_both(neo4j_graph, uid="alice"):
+    await neo4j_graph.cypher_query(
+        """
+        MATCH (u:User {uid: $uid}), (other:Entry {uid: 'other'})
+        CREATE (u)-[:HAS_ACCESS]->(:Access {active: true, role: 'staff'})-[:ACCESS_TO]->(other)
+        """,
+        {"uid": uid},
+    )
+
+
+async def test_a_member_of_two_organizations_has_a_direct_inbox_in_each(org, neo4j_graph):
+    await _member_of_both(neo4j_graph)
+
+    here = await user_inbox("alice", org_uid="org")
+    there = await user_inbox("alice", org_uid="other")
+
+    assert here.uid != there.uid
+    assert (here.org_uid, there.org_uid) == ("org", "other")
+    assert await find_user_inbox("alice", org_uid="org") == here
+    assert await find_user_inbox("alice", org_uid="other") == there
+
+
+async def test_opting_out_in_one_organization_leaves_the_other_alone(org, neo4j_graph):
+    await _member_of_both(neo4j_graph)
+    await update_inbox((await user_inbox("alice", org_uid="org")).uid, enabled=False)
+
+    assert [r.name for r in await direct_recipients("org", "bob", "")] == []
+    assert [r.name for r in await direct_recipients("other", "dave", "")] == ["Alice"]
+
+
+async def test_a_recipient_is_offered_with_their_inbox_of_that_organization(org, neo4j_graph):
+    await _member_of_both(neo4j_graph)
+
+    (here,) = await direct_recipients("org", "bob", "")
+    (there,) = [r for r in await direct_recipients("other", "dave", "") if r.user_uid == "alice"]
+
+    assert here.inbox_uid == (await find_user_inbox("alice", org_uid="org")).uid
+    assert there.inbox_uid == (await find_user_inbox("alice", org_uid="other")).uid
+
+
+async def test_the_superuser_of_each_organization_is_offered_in_each(org, neo4j_graph):
+    """Members write to them about a technical problem, on any site they look after."""
+    await neo4j_graph.cypher_query(
+        """
+        MATCH (org:Entry {uid: 'org'}), (other:Entry {uid: 'other'})
+        CREATE (sam:User {uid: 'sam', email: 'sam@example.org', name: 'Sam'})
+        CREATE (sam)-[:HAS_ACCESS]->(:Access {active: true, role: 'superuser'})-[:ACCESS_TO]->(org)
+        CREATE (sam)-[:HAS_ACCESS]->(:Access {active: true, role: 'superuser'})-[:ACCESS_TO]->(other)
+        """
+    )
+
+    here = [r for r in await direct_recipients("org", "bob", "") if r.name == "Sam"]
+    there = [r for r in await direct_recipients("other", "dave", "") if r.name == "Sam"]
+
+    assert len(here) == len(there) == 1
+    assert here[0].inbox_uid != there[0].inbox_uid

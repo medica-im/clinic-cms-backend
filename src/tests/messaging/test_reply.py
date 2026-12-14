@@ -69,7 +69,7 @@ def world(monkeypatch):
             raise LookupError(user_uid)
         return state["theirs"]
 
-    async def fake_find_user_inbox(user_uid):
+    async def fake_find_user_inbox(user_uid, *, org_uid):
         return state["mine"] if user_uid == "u-reader" else None
 
     async def fake_set_status(uid, status):
@@ -95,7 +95,7 @@ async def _reply(world, body="Merci, voici la réponse.", **overrides):
 async def test_a_reply_lands_in_the_senders_inbox_from_the_reader(world):
     uid = await _reply(world)
 
-    (message,) = await store.listing([THEIR_INBOX.uid])
+    (message,) = await store.listing([THEIR_INBOX.uid], org_uid="org")
     assert message.uid == uid
     assert (message.origin_kind, message.origin) == ("user", {"site": "msp.example"})
     assert (message.sender_user_uid, message.sender_role, message.sender_name) == (
@@ -117,7 +117,7 @@ async def test_the_original_is_marked_answered_and_the_sender_is_notified(world)
 async def test_a_reply_is_cleaned_like_any_message(world):
     await _reply(world, body="  Bonjour‮ voir https://exemple.org  ")
 
-    (message,) = await store.listing([THEIR_INBOX.uid])
+    (message,) = await store.listing([THEIR_INBOX.uid], org_uid="org")
     assert message.body == "Bonjour voir https://exemple.org"
     assert [link.host for link in message.links] == ["exemple.org"]
 
@@ -154,7 +154,7 @@ async def test_a_reply_to_someone_who_opted_out_of_internal_messages_is_refused(
         await _reply(world)
 
     assert (refused.value.status, refused.value.code) == (409, "direct_messages_off")
-    assert await store.listing([OPTED_OUT.uid]) == []
+    assert await store.listing([OPTED_OUT.uid], org_uid="org") == []
     assert world["notified"] == [] and world["statuses"] == []
 
 

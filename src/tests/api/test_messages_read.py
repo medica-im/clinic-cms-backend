@@ -47,8 +47,9 @@ def as_user():
         patch("api.routers.messages.caller", AsyncMock(return_value=("staff", "u1"))) as who,
         patch.object(inboxes, "readers", AsyncMock(return_value=[Reader(uid="u1", email=None, name=None, with_body=False)])) as readers,
         patch.object(store, "get", AsyncMock(return_value=MESSAGE)),
+        patch("api.routers.messages.site_org", AsyncMock(return_value="org")) as site_org,
     ):
-        yield {"caller": who, "readers": readers}
+        yield {"caller": who, "readers": readers, "site_org": site_org}
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ async def test_a_reader_lists_the_inbox(versioned_client, as_user):
 
     assert response.status_code == 200
     assert [m["uid"] for m in response.json()] == [str(UID)]
-    listing.assert_awaited_once_with(["i1"], quarantined=True)
+    listing.assert_awaited_once_with(["i1"], org_uid="org", quarantined=True)
 
 
 async def test_who_reads_is_decided_now_so_a_reader_added_later_reads_earlier_messages(versioned_client, not_a_reader):
@@ -191,7 +192,7 @@ def reply():
     from api.routers.messages import Sender
     from messaging import intake
 
-    who = Sender(role="staff", user_uid="u1", name="Marie Durand", site="msp.example")
+    who = Sender(role="staff", user_uid="u1", name="Marie Durand", site="msp.example", org="org")
     with (
         patch("api.routers.messages.sender", AsyncMock(return_value=who)),
         patch.object(intake, "reply", AsyncMock(return_value=uuid.uuid4())) as answer,
@@ -379,7 +380,7 @@ async def test_the_sent_box_lists_what_the_user_wrote_with_where_it_stands(versi
     (message,) = response.json()
     assert message["uid"] == str(UID)
     assert message["recipients"] == ["Paul Martin"]
-    listing.assert_awaited_once_with("u1")
+    listing.assert_awaited_once_with("u1", org_uid="org")
 
 
 async def test_the_sent_box_of_a_form_message_names_no_reader(versioned_client, as_user):
@@ -403,3 +404,61 @@ async def test_the_sender_deletes_their_own_copy_only(versioned_client, as_user,
 
     assert response.status_code == status
     delete_sent.assert_awaited_once_with(UID, "u1")
+
+
+# Each site reads its own organization's messaging only: a member of two organizations reads, on
+# each site, that organization's inboxes, messages and sent box, and nothing of the other's.
+OTHER_ORG_INBOX = Inbox(uid="i2", kind="site", enabled=True, audience="public", org_uid="other-org")
+# A member of two organizations has a direct inbox in each.
+MY_DIRECT_HERE = Inbox(uid="u-inbox", kind="user", enabled=True, audience="public", org_uid="org")
+MY_DIRECT_THERE = Inbox(uid="u-inbox-2", kind="user", enabled=True, audience="public", org_uid="other-org")
+
+
+async def test_a_site_shows_only_its_organizations_inboxes_and_counts(versioned_client, as_user):
+    with (
+        patch.object(
+            inboxes, "inboxes_read_by", AsyncMock(return_value=[INBOX, OTHER_ORG_INBOX, MY_DIRECT_HERE, MY_DIRECT_THERE])
+        ),
+        patch.object(store, "unread_counts", AsyncMock(return_value={"i1": 1, "u-inbox": 2})) as unread,
+        patch.object(store, "unwanted_counts", AsyncMock(return_value={"i1": 0, "u-inbox": 0})) as unwanted,
+    ):
+        response = await versioned_client.get("/api/v2/me/inboxes")
+
+    assert [summary["inbox"]["uid"] for summary in response.json()] == ["i1", "u-inbox"]
+    unread.assert_awaited_once_with(["i1", "u-inbox"], org_uid="org")
+    unwanted.assert_awaited_once_with(["i1", "u-inbox"], org_uid="org")
+
+
+async def test_a_site_lists_only_its_organizations_messages(versioned_client, as_user):
+    with (
+        patch.object(inboxes, "inboxes_read_by", AsyncMock(return_value=[INBOX, OTHER_ORG_INBOX])),
+        patch.object(store, "listing", AsyncMock(return_value=[])) as listing,
+    ):
+        await versioned_client.get("/api/v2/messages")
+
+    listing.assert_awaited_once_with(["i1"], org_uid="org", quarantined=False)
+
+
+async def test_a_site_shows_as_sent_only_what_was_written_through_it(versioned_client, as_user):
+    with patch.object(store, "sent", AsyncMock(return_value=[])) as sent:
+        await versioned_client.get("/api/v2/me/sent")
+
+    sent.assert_awaited_once_with("u1", org_uid="org")
+
+
+@pytest.mark.parametrize(
+    "method, url, body",
+    [
+        ("patch", f"/api/v2/messages/{UID}", {"status": "read"}),
+        ("delete", f"/api/v2/messages/{UID}", None),
+        ("post", f"/api/v2/messages/{UID}/spam", None),
+        ("post", f"/api/v2/messages/{UID}/seen", None),
+        ("post", f"/api/v2/messages/{UID}/reply", {"body": "Bonjour"}),
+    ],
+)
+async def test_a_message_of_another_organization_is_not_found_from_this_site(
+    versioned_client, as_user, method, url, body
+):
+    as_user["site_org"].return_value = "other-org"
+
+    assert (await _call(versioned_client, method, url, body)).status_code == 404

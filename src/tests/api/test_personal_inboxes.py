@@ -22,7 +22,12 @@ USER_INBOX = Inbox(uid="ui", kind="user", enabled=True, audience="public", org_u
 @pytest.fixture
 def world():
     """Signed out on a site that allows both; each test changes what it needs."""
-    state = {"settings": SiteSettings(entry_forms=True, user_inbox=True), "owner": True, "caller": (None, None)}
+    state = {
+        "settings": SiteSettings(entry_forms=True, user_inbox=True),
+        "owner": True,
+        "caller": (None, None),
+        "member": True,
+    }
 
     async def settings(org):
         return state["settings"]
@@ -41,6 +46,7 @@ def world():
         patch.object(inboxes, "user_inbox", AsyncMock(return_value=USER_INBOX)) as make_user,
         patch.object(inboxes, "update_inbox", AsyncMock(side_effect=lambda uid, **c: ENTRY_INBOX.model_copy(update=c))) as update,
         patch.object(inboxes, "readers", AsyncMock(return_value=[])),
+        patch.object(inboxes, "is_member", AsyncMock(side_effect=lambda user, org: state["member"])),
     ):
         state.update(
             find_entry=find_entry, make_entry=make_entry, find_user=find_user, make_user=make_user, update=update
@@ -284,3 +290,29 @@ async def test_an_entry_form_is_never_offered_to_administrators_only(versioned_c
 
     assert response.status_code == 422
     world["update"].assert_not_awaited()
+
+
+async def test_a_member_is_written_to_in_their_inbox_of_this_sites_organization(versioned_client, world):
+    """A member of two organizations has an inbox in each; this site writes to its own."""
+    _signed_in(world)
+
+    assert (await versioned_client.get("/api/v2/users/u2/contact-inbox")).json()["open"] is True
+    world["make_user"].assert_awaited_with("u2", org_uid="org")
+
+
+async def test_a_members_inbox_of_another_organization_is_never_offered(versioned_client, world):
+    _signed_in(world)
+    world["make_user"].return_value = USER_INBOX.model_copy(update={"org_uid": "other-org"})
+
+    assert (await versioned_client.get("/api/v2/users/u2/contact-inbox")).json()["open"] is False
+
+
+async def test_someone_not_a_member_of_this_sites_organization_is_offered_no_one_to_write_to(versioned_client, world):
+    _signed_in(world)
+    world["member"] = False
+
+    assert (await versioned_client.get("/api/v2/users/u2/contact-inbox")).json() == {
+        "uid": None,
+        "open": False,
+        "retention_months": None,
+    }

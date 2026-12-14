@@ -101,15 +101,15 @@ async def test_an_inbox_lists_its_messages_newest_first():
     second = await store.add(_new(body="deux"))
     await store.add(_new(inbox_uid=OTHER))
 
-    assert [m.uid for m in await store.listing([INBOX])] == [second, first]
+    assert [m.uid for m in await store.listing([INBOX], org_uid=ORG)] == [second, first]
 
 
 async def test_quarantined_messages_are_listed_apart():
     kept = await store.add(_new())
     held = await store.add(_new(quarantine_reason="flagged_link"))
 
-    assert [m.uid for m in await store.listing([INBOX])] == [kept]
-    assert [m.uid for m in await store.listing([INBOX], quarantined=True)] == [held]
+    assert [m.uid for m in await store.listing([INBOX], org_uid=ORG)] == [kept]
+    assert [m.uid for m in await store.listing([INBOX], org_uid=ORG, quarantined=True)] == [held]
 
 
 async def test_a_status_change_is_kept():
@@ -126,7 +126,7 @@ async def test_a_deleted_message_is_gone_for_every_reader():
     await store.delete(uid)
 
     assert await store.get(uid) is None
-    assert await store.listing([INBOX]) == []
+    assert await store.listing([INBOX], org_uid=ORG) == []
 
 
 async def test_unread_counts_leave_out_read_deleted_and_quarantined_messages():
@@ -136,7 +136,7 @@ async def test_unread_counts_leave_out_read_deleted_and_quarantined_messages():
     await store.delete(await store.add(_new()))
     await store.add(_new(quarantine_reason="disposable_email"))
 
-    assert await store.unread_counts([INBOX, OTHER]) == {INBOX: 2, OTHER: 0}
+    assert await store.unread_counts([INBOX, OTHER], org_uid=ORG) == {INBOX: 2, OTHER: 0}
 
 
 async def test_the_purge_removes_deleted_and_expired_messages_of_that_organization():
@@ -223,9 +223,9 @@ async def test_a_message_listed_to_its_readers_is_delivered_once():
     uid = await store.add(_new())
     assert (await store.get(uid)).delivered_at is None
 
-    await store.listing([INBOX])
+    await store.listing([INBOX], org_uid=ORG)
     first = (await store.get(uid)).delivered_at
-    await store.listing([INBOX])
+    await store.listing([INBOX], org_uid=ORG)
 
     assert first is not None
     assert (await store.get(uid)).delivered_at == first
@@ -249,10 +249,10 @@ async def test_the_sent_box_keeps_a_message_its_recipient_deleted_until_the_send
     other = await store.add(_new(sender_user_uid="someone"))
     await store.delete(kept)
 
-    assert [m.uid for m in await store.sent("me")] == [kept]
+    assert [m.uid for m in await store.sent("me", org_uid=ORG)] == [kept]
 
     assert await store.delete_sent(kept, "me") is True
-    assert await store.sent("me") == []
+    assert await store.sent("me", org_uid=ORG) == []
     assert await store.delete_sent(other, "me") is False
 
 
@@ -267,7 +267,7 @@ async def test_the_purge_waits_for_both_sides_to_delete_a_member_s_message():
 
     assert await store.purge(ORG, retention_months=12) == 2
 
-    assert [m.uid for m in await store.sent("me")] == [recipient_only]
+    assert [m.uid for m in await store.sent("me", org_uid=ORG)] == [recipient_only]
     assert await models.MessageSeen.objects.acount() == 0
 
 
@@ -290,4 +290,32 @@ async def test_the_unwanted_count_is_the_held_messages_not_yet_looked_at():
     await store.mark_seen(seen, "r1")
     await store.delete(gone)
 
-    assert await store.unwanted_counts([INBOX, OTHER, "empty"]) == {INBOX: 1, OTHER: 1, "empty": 0}
+    assert await store.unwanted_counts([INBOX, OTHER, "empty"], org_uid=ORG) == {INBOX: 1, OTHER: 1, "empty": 0}
+
+
+# Each message carries the organization it was written through, and a site reads only its own
+# organization's: listings, counts and the sent box never cross from one organization to another.
+OTHER_ORG = "other-org"
+
+
+async def test_a_site_lists_only_its_organizations_messages_of_a_shared_inbox():
+    mine = await store.add(_new())
+    await store.add(_new(org_uid=OTHER_ORG))
+
+    assert [m.uid for m in await store.listing([INBOX], org_uid=ORG)] == [mine]
+
+
+async def test_a_site_counts_only_its_organizations_messages():
+    await store.add(_new())
+    await store.add(_new(org_uid=OTHER_ORG))
+    await store.add(_new(org_uid=OTHER_ORG, quarantine_reason="many_links"))
+
+    assert await store.unread_counts([INBOX], org_uid=ORG) == {INBOX: 1}
+    assert await store.unwanted_counts([INBOX], org_uid=ORG) == {INBOX: 0}
+
+
+async def test_a_site_shows_as_sent_only_what_was_written_through_its_organization():
+    mine = await store.add(_new(sender_user_uid="me"))
+    await store.add(_new(sender_user_uid="me", org_uid=OTHER_ORG))
+
+    assert [m.uid for m in await store.sent("me", org_uid=ORG)] == [mine]

@@ -114,18 +114,24 @@ RETURN i {.*} AS i
 """
 
 # Direct messages are opt out: a member's inbox is created open the first time it is needed, and
-# only an active member of the organization has one.
+# only an active member of the organization has one. One per organization: a member of two has
+# two, written to, read and opted out of on each organization's site alone.
 USER_INBOX = """
 MATCH (u:User {uid: $user})-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org})
 WITH DISTINCT u
-MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
-ON CREATE SET i.uid = $uid, i.enabled = true, i.audience = 'public', i.orgUid = $org
+MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user', orgUid: $org})
+ON CREATE SET i.uid = $uid, i.enabled = true, i.audience = 'public'
 RETURN i {.*} AS i
 """
 
 FIND_USER_INBOX = """
-MATCH (:User {uid: $user})-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
+MATCH (:User {uid: $user})-[:HAS_INBOX]->(i:Inbox {kind: 'user', orgUid: $org})
 RETURN i {.*} AS i
+"""
+
+IS_MEMBER = """
+MATCH (u:User {uid: $user})-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org})
+RETURN count(u) AS n
 """
 
 IS_OWNER = """
@@ -184,8 +190,8 @@ DIRECT_RECIPIENTS = """
 MATCH (u:User)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(:Entry {uid: $org})
 WHERE u.uid <> $me AND ($q = '' OR toLower(coalesce(u.name, '')) CONTAINS $q)
 WITH DISTINCT u
-MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user'})
-ON CREATE SET i.uid = replace(randomUUID(), '-', ''), i.enabled = true, i.audience = 'public', i.orgUid = $org
+MERGE (u)-[:HAS_INBOX]->(i:Inbox {kind: 'user', orgUid: $org})
+ON CREATE SET i.uid = replace(randomUUID(), '-', ''), i.enabled = true, i.audience = 'public'
 WITH u, i WHERE i.enabled = true
 RETURN u.uid AS user_uid, u.name AS name, i.uid AS inbox_uid
 ORDER BY coalesce(u.name, ''), u.uid
@@ -293,9 +299,16 @@ async def user_inbox(user_uid: str, *, org_uid: str) -> Inbox:
     return _inbox(rows[0]["i"])
 
 
-async def find_user_inbox(user_uid: str) -> Inbox | None:
-    rows = await read(FIND_USER_INBOX, user=user_uid)
+async def find_user_inbox(user_uid: str, *, org_uid: str) -> Inbox | None:
+    """The member's own inbox in this organization, if it was ever made."""
+    rows = await read(FIND_USER_INBOX, user=user_uid, org=org_uid)
     return _inbox(rows[0]["i"]) if rows else None
+
+
+async def is_member(user_uid: str, org_uid: str) -> bool:
+    """Whether the user is an active member of the organization."""
+    rows = await read(IS_MEMBER, user=user_uid, org=org_uid)
+    return bool(rows and rows[0]["n"])
 
 
 async def is_owner(entry_uid: str, user_uid: str) -> bool:
