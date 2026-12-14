@@ -67,7 +67,7 @@ async def notify(message_uid: uuid.UUID) -> None:
         return
     site = await bridges.org_mail_context(message.org_uid)
     for reader in await inboxes.readers(message.inbox_uid):
-        if not reader.email:
+        if not reader.email or not reader.notify:
             continue
         if not reader.with_body and not await ratelimit.allow(
             f"notify:{message.inbox_uid}:{reader.uid}", limit=1, window_seconds=THROTTLE_SECONDS

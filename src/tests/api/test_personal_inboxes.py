@@ -146,6 +146,13 @@ async def test_nobody_writes_to_themselves(versioned_client, world):
     assert (await versioned_client.get("/api/v2/users/u2/contact-inbox")).json() == {"uid": None, "open": False, "retention_months": None}
 
 
+async def test_someone_who_opted_out_is_offered_no_one_to_write_to(versioned_client, world):
+    _signed_in(world)
+    world["find_user"].return_value = USER_INBOX.model_copy(update={"enabled": False})
+
+    assert (await versioned_client.get("/api/v2/users/u2/contact-inbox")).json() == {"uid": None, "open": False, "retention_months": None}
+
+
 async def test_direct_messages_are_closed_when_the_site_turned_them_off(versioned_client, world):
     _signed_in(world)
     world["settings"] = SiteSettings(entry_forms=True, user_inbox=False)
@@ -210,6 +217,16 @@ async def test_there_are_no_recipients_while_the_site_does_not_offer_direct_mess
     response = await versioned_client.get("/api/v2/direct-recipients")
 
     assert response.json() == {"recipients": [], "retention_months": 12}
+
+
+async def test_a_member_who_opted_out_of_internal_messages_has_no_one_to_write_to(versioned_client, world):
+    _signed_in(world, role="staff")
+    world["find_user"].return_value = USER_INBOX.model_copy(update={"enabled": False})
+    with patch.object(inboxes, "direct_recipients", AsyncMock()) as listing:
+        response = await versioned_client.get("/api/v2/direct-recipients")
+
+    assert response.json() == {"recipients": [], "retention_months": 12}
+    listing.assert_not_awaited()
 
 
 async def test_a_member_who_never_touched_the_setting_accepts_direct_messages(versioned_client, world):

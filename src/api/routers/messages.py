@@ -10,7 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from api import user_profile
 from api.auth import check_cookie_jwt
@@ -41,6 +41,9 @@ class InboxSummary(BaseModel):
     # Held back as unwanted and not looked at yet: what the « Indésirables » filter counts.
     unwanted: int
     with_body: bool
+    notify: bool
+    # For an entry inbox, whom it is about (person, occupation, place): an owner of several tells them apart.
+    entry: dict[str, str] | None = None
 
 
 class Viewer(BaseModel):
@@ -67,8 +70,16 @@ class Reply(BaseModel):
     body: str
 
 
-class WithBody(BaseModel):
-    with_body: bool
+class ReaderPrefs(BaseModel):
+    """Either choice or both: the one left out is kept."""
+    notify: bool | None = None
+    with_body: bool | None = None
+
+    @model_validator(mode="after")
+    def names_a_choice(self) -> "ReaderPrefs":
+        if self.notify is None and self.with_body is None:
+            raise ValueError("notify or with_body")
+        return self
 
 
 async def caller(request: Request, jwt: dict | None) -> tuple[str | None, str | None]:
@@ -304,17 +315,22 @@ async def my_inboxes(request: Request, jwt: Jwt) -> list[InboxSummary]:
         me = next((r for r in await inboxes.readers(inbox.uid) if r.uid == user_uid), None)
         summaries.append(
             InboxSummary(
-                inbox=inbox, unread=unread[inbox.uid], unwanted=unwanted[inbox.uid], with_body=bool(me and me.with_body)
+                inbox=inbox,
+                unread=unread[inbox.uid],
+                unwanted=unwanted[inbox.uid],
+                with_body=bool(me and me.with_body),
+                notify=me.notify if me else True,
+                entry=await inboxes.entry_origin(inbox.uid) if inbox.kind == "entry" else None,
             )
         )
     return summaries
 
 
 @router.patch("/me/inboxes/{uid}", status_code=status.HTTP_204_NO_CONTENT)
-async def choose_with_body(uid: str, choice: WithBody, request: Request, jwt: Jwt) -> Response:
+async def choose_notifications(uid: str, choice: ReaderPrefs, request: Request, jwt: Jwt) -> Response:
     user_uid = await _signed_in(request, jwt)
     try:
-        await inboxes.set_with_body(uid, user_uid, choice.with_body)
+        await inboxes.set_reader_prefs(uid, user_uid, notify=choice.notify, with_body=choice.with_body)
     except LookupError:
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

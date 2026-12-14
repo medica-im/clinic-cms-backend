@@ -48,6 +48,8 @@ class Recipient(BaseModel):
 class Reader(Member):
     # Whether their notifications carry the message, or only say there is one.
     with_body: bool
+    # Whether they are emailed at all: on until they turn it off.
+    notify: bool = True
 
 
 _SETTINGS_KEYS = {"entry_forms": "entryForms", "user_inbox": "userInbox", "retention_months": "retentionMonths"}
@@ -146,21 +148,24 @@ READERS = """
 MATCH (org:Entry)-[:HAS_CONTACT_INBOX]->(:Inbox {uid: $uid, kind: 'site'})-[r:READ_BY]->(u:User),
       (u)-[:HAS_ACCESS]->(:Access {active: true})-[:ACCESS_TO]->(org)
 WITH DISTINCT u, r
-RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body
+RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body,
+       coalesce(r.notify, true) AS notify
 UNION
 MATCH (e:Entry)-[:HAS_INBOX]->(i:Inbox {uid: $uid, kind: 'entry'}), (e)-[:OWNED_BY]->(u:User)
 OPTIONAL MATCH (i)-[r:READ_BY]->(u)
-RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body
+RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body,
+       coalesce(r.notify, true) AS notify
 UNION
 MATCH (u:User)-[:HAS_INBOX]->(i:Inbox {uid: $uid, kind: 'user'})
 OPTIONAL MATCH (i)-[r:READ_BY]->(u)
-RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body
+RETURN u.uid AS uid, u.email AS email, u.name AS name, coalesce(r.withBody, false) AS with_body,
+       coalesce(r.notify, true) AS notify
 """
 
-SET_WITH_BODY = """
+SET_READER_PREFS = """
 MATCH (i:Inbox {uid: $uid}), (u:User {uid: $user})
 MERGE (i)-[r:READ_BY]->(u)
-SET r.withBody = $with_body
+SET r.withBody = coalesce($with_body, r.withBody), r.notify = coalesce($notify, r.notify)
 RETURN count(r) AS set
 """
 
@@ -311,11 +316,13 @@ async def readers(inbox_uid: str) -> list[Reader]:
     return [Reader(**row) for row in rows]
 
 
-async def set_with_body(inbox_uid: str, user_uid: str, with_body: bool) -> None:
-    """LookupError: that user does not read that inbox."""
+async def set_reader_prefs(
+    inbox_uid: str, user_uid: str, *, notify: bool | None = None, with_body: bool | None = None
+) -> None:
+    """Sets the reader's choices that are given, keeps the others. LookupError: that user does not read that inbox."""
     if not any(reader.uid == user_uid for reader in await readers(inbox_uid)):
         raise LookupError((inbox_uid, user_uid))
-    await write(SET_WITH_BODY, uid=inbox_uid, user=user_uid, with_body=with_body)
+    await write(SET_READER_PREFS, uid=inbox_uid, user=user_uid, notify=notify, with_body=with_body)
 
 
 async def members(org_uid: str, query: str) -> list[Member]:

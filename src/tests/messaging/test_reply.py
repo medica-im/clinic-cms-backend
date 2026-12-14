@@ -6,6 +6,9 @@ answers, so it reaches them as any direct message does, and they can answer
 back. It needs no opt-in, since it answers a message they wrote, and it opens
 nothing to anyone else. A visitor has no inbox: they are answered by email or
 phone.
+
+A member who opted out of internal messages neither receives nor sends them
+(decided 2026-12-14): a reply to them is refused, and so is one from them.
 """
 
 import uuid
@@ -20,7 +23,8 @@ from messaging.store import Message
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.django_db(transaction=True)]
 
-THEIR_INBOX = Inbox(uid="their", kind="user", enabled=False, audience="public", org_uid="org")
+THEIR_INBOX = Inbox(uid="their", kind="user", enabled=True, audience="public", org_uid="org")
+OPTED_OUT = THEIR_INBOX.model_copy(update={"enabled": False})
 
 
 def _original(**overrides) -> Message:
@@ -46,14 +50,27 @@ def _original(**overrides) -> Message:
 
 @pytest.fixture
 def world(monkeypatch):
-    state = {"original": _original(), "notified": [], "statuses": [], "made": [], "published": []}
+    state = {
+        "original": _original(),
+        "notified": [],
+        "statuses": [],
+        "made": [],
+        "published": [],
+        "theirs": THEIR_INBOX,
+        "mine": None,
+    }
 
     async def fake_get(uid):
         return state["original"] if uid == state["original"].uid else None
 
     async def fake_user_inbox(user_uid, *, org_uid):
         state["made"].append(user_uid)
-        return THEIR_INBOX
+        if state["theirs"] is None:
+            raise LookupError(user_uid)
+        return state["theirs"]
+
+    async def fake_find_user_inbox(user_uid):
+        return state["mine"] if user_uid == "u-reader" else None
 
     async def fake_set_status(uid, status):
         state["statuses"].append((uid, status))
@@ -65,6 +82,7 @@ def world(monkeypatch):
     monkeypatch.setattr(store, "get", fake_get)
     monkeypatch.setattr(store, "set_status", fake_set_status)
     monkeypatch.setattr(inboxes, "user_inbox", fake_user_inbox)
+    monkeypatch.setattr(inboxes, "find_user_inbox", fake_find_user_inbox)
     monkeypatch.setattr(bridges, "enqueue_notification", lambda uid: state["notified"].append(uid))
     return state
 
@@ -127,3 +145,34 @@ async def test_the_sender_is_told_in_their_own_inbox_and_the_readers_that_it_is_
     await _reply(world)
 
     assert world["published"] == [(THEIR_INBOX.uid, "new"), ("site", "changed")]
+
+
+async def test_a_reply_to_someone_who_opted_out_of_internal_messages_is_refused(world):
+    world["theirs"] = OPTED_OUT
+
+    with pytest.raises(Refused) as refused:
+        await _reply(world)
+
+    assert (refused.value.status, refused.value.code) == (409, "direct_messages_off")
+    assert await store.listing([OPTED_OUT.uid]) == []
+    assert world["notified"] == [] and world["statuses"] == []
+
+
+async def test_a_reader_who_opted_out_of_internal_messages_cannot_reply(world):
+    world["mine"] = Inbox(uid="mine", kind="user", enabled=False, audience="public", org_uid="org")
+
+    with pytest.raises(Refused) as refused:
+        await _reply(world)
+
+    assert (refused.value.status, refused.value.code) == (409, "direct_messages_off")
+    assert world["made"] == [] and world["notified"] == []
+
+
+async def test_a_sender_who_left_the_organization_cannot_be_answered_in_the_app(world):
+    world["theirs"] = None
+
+    with pytest.raises(Refused) as refused:
+        await _reply(world)
+
+    assert (refused.value.status, refused.value.code) == (409, "no_account")
+    assert world["notified"] == [] and world["statuses"] == []

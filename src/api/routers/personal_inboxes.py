@@ -106,6 +106,9 @@ async def user_contact_inbox(user_uid: str, request: Request, jwt: Jwt) -> Conta
     _, me = await caller(request, jwt)
     if me is None or me == user_uid or not (await inboxes.site_settings(org)).user_inbox:
         return CLOSED
+    mine = await inboxes.find_user_inbox(me)
+    if mine is not None and not mine.enabled:
+        return CLOSED
     try:
         # Direct messages are opt out: a member's inbox is created open the first time it is needed.
         inbox = await inboxes.user_inbox(user_uid, org_uid=org)
@@ -151,7 +154,10 @@ async def direct_recipients(request: Request, jwt: Jwt, q: str = "") -> Recipien
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     org = await org_uid(request)
     settings = await inboxes.site_settings(org)
-    found = await inboxes.direct_recipients(org, me, q) if settings.user_inbox else []
+    mine = await inboxes.find_user_inbox(me)
+    # Opting out of internal messages stops sending too.
+    writes = settings.user_inbox and (mine is None or mine.enabled)
+    found = await inboxes.direct_recipients(org, me, q) if writes else []
     shown = await user_profile.pictures_for([r.user_uid for r in found])
     found = [r.model_copy(update={"avatar": shown.get(r.user_uid)}) for r in found]
     return Recipients(recipients=found, retention_months=settings.retention_months)

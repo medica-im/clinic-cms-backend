@@ -24,7 +24,7 @@ from messaging.inboxes import (
     members,
     readers,
     set_site_inbox_readers,
-    set_with_body,
+    set_reader_prefs,
     site_inbox,
     site_settings,
     update_inbox,
@@ -55,8 +55,8 @@ async def org(neo4j_graph):
     return "org"
 
 
-def _reader(uid, with_body=False):
-    return Reader(uid=uid, email=f"{uid}@example.org", name=uid.capitalize(), with_body=with_body)
+def _reader(uid, with_body=False, notify=True):
+    return Reader(uid=uid, email=f"{uid}@example.org", name=uid.capitalize(), with_body=with_body, notify=notify)
 
 
 async def test_settings_default_until_someone_changes_them(org):
@@ -128,10 +128,30 @@ async def test_a_reader_chooses_to_receive_the_body_and_keeps_that_choice(org):
     uid = (await site_inbox(org)).uid
     await set_site_inbox_readers(org, ["alice", "bob"])
 
-    await set_with_body(uid, "bob", True)
+    await set_reader_prefs(uid, "bob", with_body=True)
     await set_site_inbox_readers(org, ["bob", "alice"])
 
     assert await readers(uid) == [_reader("alice"), _reader("bob", with_body=True)]
+
+
+async def test_a_reader_is_emailed_until_they_turn_it_off_and_that_choice_is_kept(org):
+    uid = (await site_inbox(org)).uid
+    await set_site_inbox_readers(org, ["alice", "bob"])
+
+    await set_reader_prefs(uid, "bob", notify=False)
+    await set_site_inbox_readers(org, ["bob", "alice"])
+
+    assert await readers(uid) == [_reader("alice"), _reader("bob", notify=False)]
+
+
+async def test_the_two_choices_are_kept_apart(org):
+    uid = (await site_inbox(org)).uid
+    await set_site_inbox_readers(org, ["bob"])
+
+    await set_reader_prefs(uid, "bob", with_body=True)
+    await set_reader_prefs(uid, "bob", notify=False)
+
+    assert await readers(uid) == [_reader("bob", with_body=True, notify=False)]
 
 
 async def test_only_a_reader_can_set_that_choice(org):
@@ -139,7 +159,7 @@ async def test_only_a_reader_can_set_that_choice(org):
     await set_site_inbox_readers(org, ["alice"])
 
     with pytest.raises(LookupError):
-        await set_with_body(uid, "bob", True)
+        await set_reader_prefs(uid, "bob", with_body=True)
 
 
 async def test_the_picker_offers_active_members_matching_the_search(org):
@@ -206,11 +226,27 @@ async def test_an_owner_reads_their_entry_inbox_and_a_creator_does_not(entries):
 async def test_an_owner_chooses_alone_whether_notifications_carry_the_message(entries):
     inbox_ = await entry_inbox("owned", org_uid="org")
 
-    await set_with_body(inbox_.uid, "alice", True)
+    await set_reader_prefs(inbox_.uid, "alice", with_body=True)
 
     assert await readers(inbox_.uid) == [_reader("alice", with_body=True)]
     with pytest.raises(LookupError):
-        await set_with_body(inbox_.uid, "bob", True)
+        await set_reader_prefs(inbox_.uid, "bob", with_body=True)
+
+
+async def test_an_owner_turns_email_off_for_one_entry_only(entries):
+    inbox_ = await entry_inbox("owned", org_uid="org")
+
+    await set_reader_prefs(inbox_.uid, "alice", notify=False)
+
+    assert await readers(inbox_.uid) == [_reader("alice", notify=False)]
+
+
+async def test_a_member_turns_email_off_for_their_internal_messages(org):
+    mine = await user_inbox("alice", org_uid="org")
+
+    await set_reader_prefs(mine.uid, "alice", notify=False, with_body=True)
+
+    assert await readers(mine.uid) == [_reader("alice", with_body=True, notify=False)]
 
 
 async def test_an_entry_message_says_which_person_occupation_and_place_it_is_for(entries):
@@ -258,6 +294,18 @@ async def test_every_active_member_is_a_recipient_until_they_opt_out_never_the_a
 
     await update_inbox((await user_inbox("alice", org_uid="org")).uid, enabled=False)
 
+    assert await direct_recipients("org", "bob", "") == []
+
+
+async def test_opting_out_of_internal_messages_leaves_the_entry_and_site_forms_alone(org, entries):
+    await update_inbox((await user_inbox("alice", org_uid="org")).uid, enabled=False)
+    await set_site_inbox_readers(org, ["alice"])
+    owned = await entry_inbox("owned", org_uid="org")
+    await update_inbox(owned.uid, enabled=True)
+
+    assert [r.uid for r in await readers((await site_inbox(org)).uid)] == ["alice"]
+    assert [r.uid for r in await readers(owned.uid)] == ["alice"]
+    assert "alice" in [m.uid for m in await members(org, "")]
     assert await direct_recipients("org", "bob", "") == []
 
 

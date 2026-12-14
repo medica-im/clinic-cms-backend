@@ -46,7 +46,11 @@ def world(monkeypatch):
     async def fake_entry_origin(inbox_uid):
         return {"effector": "Marie Durand", "type": "médecin généraliste", "facility": "MSP de Vedène"}
 
+    async def fake_find_user_inbox(user_uid):
+        return state.get("sender_inbox")
+
     state["settings"] = inboxes.SiteSettings(entry_forms=True, user_inbox=True)
+    monkeypatch.setattr(inboxes, "find_user_inbox", fake_find_user_inbox)
     monkeypatch.setattr(inboxes, "site_settings", fake_settings)
     monkeypatch.setattr(inboxes, "entry_origin", fake_entry_origin)
     monkeypatch.setattr(inboxes, "inbox", fake_inbox)
@@ -237,6 +241,25 @@ async def test_a_signed_in_user_may_send_a_direct_message(world):
 
     (message,) = await _stored()
     assert (message.origin_kind, message.sender_user_uid) == ("user", "u1")
+
+
+async def test_a_member_who_opted_out_of_internal_messages_cannot_send_one(world):
+    _kind(world, "user")
+    world["sender_inbox"] = Inbox(uid="mine", kind="user", enabled=False, audience="public", org_uid="org")
+
+    refused = await _refusal(_sub(), user_uid="u1", role="staff")
+
+    assert (refused.status, refused.code) == (409, "direct_messages_off")
+    assert await _stored() == []
+
+
+async def test_a_member_who_opted_out_may_still_use_an_entry_or_site_form(world):
+    _kind(world, "entry")
+    world["sender_inbox"] = Inbox(uid="mine", kind="user", enabled=False, audience="public", org_uid="org")
+
+    await receive(_sub(), ip=IP, user_uid="u1", role="staff", user_name="Marie Durand")
+
+    assert len(await _stored()) == 1
 
 
 async def test_direct_messages_are_closed_when_the_site_turned_them_off(world):

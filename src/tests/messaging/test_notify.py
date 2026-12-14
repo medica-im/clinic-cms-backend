@@ -42,8 +42,8 @@ def _message(**overrides) -> Message:
     return Message(**(fields | overrides))
 
 
-def _reader(uid="r1", with_body=False, email="r1@example.org"):
-    return Reader(uid=uid, email=email, name=None, with_body=with_body)
+def _reader(uid="r1", with_body=False, email="r1@example.org", **prefs):
+    return Reader(uid=uid, email=email, name=None, with_body=with_body, **prefs)
 
 
 @pytest.mark.no_db
@@ -138,6 +138,29 @@ async def test_each_reader_with_an_address_is_notified(world):
     await notify.notify(world["message"].uid)
 
     assert world["sent"] == ["a@x.fr", "c@x.fr"]
+
+
+@pytest.mark.no_db
+def test_a_reader_is_emailed_unless_they_said_otherwise():
+    assert _reader().notify is True
+
+
+@pytest.mark.no_db
+async def test_a_reader_who_turned_email_off_is_not_emailed(world):
+    world["readers"] = [_reader("a", email="a@x.fr", notify=False), _reader("b", email="b@x.fr")]
+
+    await notify.notify(world["message"].uid)
+
+    assert world["sent"] == ["b@x.fr"]
+
+
+@pytest.mark.no_db
+async def test_turning_email_off_does_not_spend_the_ten_minute_allowance(world):
+    world["readers"] = [_reader("a", email="a@x.fr", notify=False)]
+
+    await notify.notify(world["message"].uid)
+
+    assert world["allowed"] == {}
 
 
 @pytest.mark.no_db

@@ -142,19 +142,47 @@ async def test_a_user_sees_the_inboxes_they_read_with_unread_counts(versioned_cl
     ):
         response = await versioned_client.get("/api/v2/me/inboxes")
 
-    assert response.json() == [{"inbox": INBOX.model_dump(), "unread": 3, "unwanted": 2, "with_body": False}]
+    assert response.json() == [
+        {"inbox": INBOX.model_dump(), "unread": 3, "unwanted": 2, "with_body": False, "notify": True, "entry": None}
+    ]
 
 
-async def test_a_reader_chooses_whether_notifications_carry_the_message(versioned_client, as_user):
-    with patch.object(inboxes, "set_with_body", AsyncMock()) as set_with_body:
-        response = await versioned_client.patch("/api/v2/me/inboxes/i1", json={"with_body": True})
+async def test_an_entry_inbox_says_which_entry_it_is_for(versioned_client, as_user):
+    entry_inbox = INBOX.model_copy(update={"kind": "entry"})
+    about = {"effector": "Marie Durand", "type": "médecin généraliste", "facility": "MSP de Vedène"}
+    with (
+        patch.object(inboxes, "inboxes_read_by", AsyncMock(return_value=[entry_inbox])),
+        patch.object(inboxes, "entry_origin", AsyncMock(return_value=about)),
+        patch.object(store, "unread_counts", AsyncMock(return_value={"i1": 0})),
+        patch.object(store, "unwanted_counts", AsyncMock(return_value={"i1": 0})),
+    ):
+        response = await versioned_client.get("/api/v2/me/inboxes")
+
+    assert response.json()[0]["entry"] == about
+
+
+@pytest.mark.parametrize(
+    "choice, given",
+    [
+        ({"with_body": True}, {"notify": None, "with_body": True}),
+        ({"notify": False}, {"notify": False, "with_body": None}),
+        ({"notify": True, "with_body": False}, {"notify": True, "with_body": False}),
+    ],
+)
+async def test_a_reader_chooses_whether_they_are_emailed_and_with_the_message(versioned_client, as_user, choice, given):
+    with patch.object(inboxes, "set_reader_prefs", AsyncMock()) as set_reader_prefs:
+        response = await versioned_client.patch("/api/v2/me/inboxes/i1", json=choice)
 
     assert response.status_code == 204
-    set_with_body.assert_awaited_once_with("i1", "u1", True)
+    set_reader_prefs.assert_awaited_once_with("i1", "u1", **given)
+
+
+async def test_a_choice_naming_nothing_is_a_422(versioned_client, as_user):
+    assert (await versioned_client.patch("/api/v2/me/inboxes/i1", json={})).status_code == 422
 
 
 async def test_that_choice_is_a_403_for_someone_who_does_not_read_it(versioned_client, as_user):
-    with patch.object(inboxes, "set_with_body", AsyncMock(side_effect=LookupError)):
+    with patch.object(inboxes, "set_reader_prefs", AsyncMock(side_effect=LookupError)):
         assert (await versioned_client.patch("/api/v2/me/inboxes/i1", json={"with_body": True})).status_code == 403
 
 

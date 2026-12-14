@@ -107,6 +107,10 @@ async def receive(
             raise Refused(404, "inbox_closed")
     if not may_write(inbox.audience, role) or (inbox.kind == "user" and user_uid is None):
         raise Refused(403, "audience")
+    if inbox.kind == "user":
+        mine = await inboxes.find_user_inbox(user_uid)
+        if mine is not None and not mine.enabled:
+            raise Refused(409, "direct_messages_off")
     if submission.website or (user_uid is None and submission.elapsed_ms < MIN_FILL_MS):
         return None
 
@@ -175,7 +179,8 @@ async def reply(
     """Answers a signed-in sender in their own inbox, from the reader who answers.
 
     It needs no opt-in, since it answers a message they wrote, and it opens nothing: the
-    inbox stays as the user left it. A visitor has no inbox: answer by email or phone."""
+    inbox stays as the user left it. A visitor has no inbox: answer by email or phone.
+    Refused when either side opted out of internal messages, or the sender left."""
     original = await store.get(message_uid)
     if original is None:
         raise LookupError(message_uid)
@@ -184,7 +189,15 @@ async def reply(
     body = clean_body(body)
     if not body or len(body) > MAX_BODY:
         raise Refused(422, "body")
-    theirs = await inboxes.user_inbox(original.sender_user_uid, org_uid=original.org_uid)
+    mine = await inboxes.find_user_inbox(reader_uid)
+    if mine is not None and not mine.enabled:
+        raise Refused(409, "direct_messages_off")
+    try:
+        theirs = await inboxes.user_inbox(original.sender_user_uid, org_uid=original.org_uid)
+    except LookupError:
+        raise Refused(409, "no_account")
+    if not theirs.enabled:
+        raise Refused(409, "direct_messages_off")
     uid = await store.add(
         NewMessage(
             inbox_uid=theirs.uid,
