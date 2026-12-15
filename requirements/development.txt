@@ -28,14 +28,11 @@ django==5.2.20
     # via
     #   -c requirements/common.txt
     #   django-cors-headers
-    #   django-debug-toolbar
     #   django-extensions
 django-cors-headers==4.9.0
     # via
     #   -c requirements/common.txt
     #   -r requirements/development.in
-django-debug-toolbar==8.0.0
-    # via -r requirements/development.in
 django-extensions==4.1
     # via -r requirements/development.in
 h11==0.16.0
@@ -86,7 +83,6 @@ sqlparse==0.6.1
     # via
     #   -c requirements/common.txt
     #   django
-    #   django-debug-toolbar
 typing-extensions==4.16.0
     # via
     #   -c requirements/common.txt

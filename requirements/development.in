@@ -1,6 +1,5 @@
 -c common.txt
 -c fastapi.txt
-django-debug-toolbar
 django-cors-headers
 django-extensions
 Werkzeug
