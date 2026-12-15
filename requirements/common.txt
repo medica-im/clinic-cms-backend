@@ -66,7 +66,7 @@ django==5.2.20
     #   django-taggit
     #   djangorestframework
     #   easy-thumbnails
-django-anymail==15.2
+django-anymail==15.3
     # via -r requirements/common.in
 django-celery-results==2.6.0
     # via -r requirements/common.in
@@ -139,7 +139,7 @@ odfpy==1.4.1
     # via -r requirements/common.in
 openpyxl==3.1.5
     # via -r requirements/common.in
-pandas==3.1.1
+pandas==3.1.2
     # via
     #   -r requirements/common.in
     #   django-postgresql-dag
@@ -198,6 +198,8 @@ typing-extensions==4.16.0
     #   django-countries
     #   django-modeltranslation
     #   neomodel
+tzdata==2026.6
+    # via vobject
 tzlocal==5.4.5
     # via celery
 urllib3==2.8.0
@@ -209,7 +211,7 @@ vine==5.1.0
     #   amqp
     #   celery
     #   kombu
-vobject==0.9.9
+vobject==0.9.12
     # via -r requirements/common.in
 wcwidth==0.9.5
     # via prompt-toolkit
