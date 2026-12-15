@@ -92,3 +92,4 @@ src/addressbook/fixtures/
 
 # Claude
 .claude
+.agents
