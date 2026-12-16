@@ -39,6 +39,10 @@ services:
   redis:
     restart: always
     image: redis:8.12.2
+    # The image declares no volume: without one a recreate starts Redis empty
+    # (cache, rate-limit counters, task results). It snapshots to /data.
+    volumes:
+      - redis_data:/data
     sysctls:
       net.core.somaxconn: 1024
     healthcheck:
@@ -146,6 +150,13 @@ services:
     # never coming back.
     restart: always
     image: rabbitmq:4.4.2-management-alpine
+    # RabbitMQ keeps its queues under its node name, rabbit@<hostname>: left to
+    # Docker, the hostname is the container's ID, a new one on each recreate, and
+    # the new node starts without the queued tasks. A fixed name and a named
+    # volume keep them across a recreate, an upgrade or a `down`.
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
@@ -196,6 +207,13 @@ services:
       timeout: 10s
       retries: 10
       start_period: 30s
+
+# Named volumes, not host directories like the database's and neo4j's: what
+# they hold is rebuilt or redone when lost, needs no backup, and a server needs
+# nothing in its .env for them. Compose prefixes them with the project name.
+volumes:
+  rabbitmq_data:
+  redis_data:
 
 configs:
   # Inline, not a file of this repository: servers hold the compose file and
