@@ -38,7 +38,10 @@ services:
       start_period: 10s
   redis:
     restart: always
-    image: redis:8.12.2
+    image: dhi.io/redis:8.12.2-alpine3.24
+    command: ["redis-server", "/etc/redis/redis.conf", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     # The image declares no volume: without one a recreate starts Redis empty
     # (cache, rate-limit counters, task results). It snapshots to /data.
     volumes:
