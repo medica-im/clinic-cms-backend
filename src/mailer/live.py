@@ -22,11 +22,7 @@ CHANNEL = "mail:delivery-changes"
 
 def _redis():
     import redis
-    return redis.Redis(host=settings.REDIS_HOST, port=int(settings.REDIS_PORT), socket_timeout=2)
-
-
-def redis_url() -> str:
-    return f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/0"
+    return redis.Redis(**settings.REDIS_KWARGS, socket_timeout=2)
 
 
 def organization_of(invitee_uid: str) -> str | None:

@@ -6,9 +6,7 @@ PREFIX = "messaging:rate:"
 
 
 def _client() -> aioredis.Redis:
-    return aioredis.Redis(
-        host=settings.REDIS_HOST, port=int(settings.REDIS_PORT), db=int(settings.REDIS_DATABASE_ID)
-    )
+    return aioredis.Redis(**settings.REDIS_KWARGS)
 
 
 async def allow(key: str, *, limit: int, window_seconds: int) -> bool:

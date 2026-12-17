@@ -25,7 +25,7 @@ async def publish(inbox_uid: str, change: Change, sender_uid: str | None = None)
     try:
         import redis.asyncio as aioredis
 
-        client = aioredis.Redis(host=settings.REDIS_HOST, port=int(settings.REDIS_PORT), socket_timeout=2)
+        client = aioredis.Redis(**settings.REDIS_KWARGS, socket_timeout=2)
         try:
             event = {"inbox_uid": inbox_uid, "change": change}
             if sender_uid:

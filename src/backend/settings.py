@@ -7,6 +7,7 @@ from pathlib import Path
 from decouple import Config, RepositoryEnv, AutoConfig, Csv
 from django.utils.translation import gettext_lazy as _
 from neomodel import get_config as get_neomodel_config
+from backend.redis_connection import redis_kwargs, redis_url
 
 logger = logging.getLogger(__name__)
 
@@ -304,16 +305,19 @@ EMAIL_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
 # Celery
 CELERY_BROKER_URL = config('CELERY_BROKER_URL', default='amqp://guest:guest@rabbitmq:5672//')
-CELERY_RESULT_BACKEND = config('CELERY_RESULT_BACKEND', default='redis://redis:6379/0')
 
 # Redis
 REDIS_HOST = config('REDIS_HOST', cast=str, default='redis_development')
 REDIS_PORT = config('REDIS_PORT', cast=str, default='6379')
 REDIS_DATABASE_ID = config('REDIS_DATABASE_ID', cast=str, default='0')
+REDIS_PASSWORD = config('REDIS_PASSWORD', cast=str, default='')
+REDIS_URL = redis_url(REDIS_HOST, REDIS_PORT, REDIS_DATABASE_ID, REDIS_PASSWORD)
+REDIS_KWARGS = redis_kwargs(REDIS_HOST, REDIS_PORT, REDIS_DATABASE_ID, REDIS_PASSWORD)
+CELERY_RESULT_BACKEND = config('CELERY_RESULT_BACKEND', default=REDIS_URL)
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DATABASE_ID}",
+        "LOCATION": REDIS_URL,
     }
 }
 

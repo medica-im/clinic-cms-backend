@@ -294,7 +294,7 @@ async def message_events(request: Request, jwt: Jwt):
 
         from api import stopping
 
-        client = aioredis.Redis(host=settings.REDIS_HOST, port=int(settings.REDIS_PORT))
+        client = aioredis.Redis(**settings.REDIS_KWARGS)
         pubsub = client.pubsub()
         await pubsub.subscribe(live.CHANNEL)
         try:

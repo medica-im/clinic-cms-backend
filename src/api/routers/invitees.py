@@ -139,7 +139,7 @@ async def invitee_events(request: Request, jwt: Annotated[dict, Depends(JWT)]):
         from api import stopping
         from mailer.live import CHANNEL, stream_changes
 
-        client = aioredis.Redis(host=settings.REDIS_HOST, port=int(settings.REDIS_PORT))
+        client = aioredis.Redis(**settings.REDIS_KWARGS)
         pubsub = client.pubsub()
         await pubsub.subscribe(CHANNEL)
         try:
