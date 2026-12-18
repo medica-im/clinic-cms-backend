@@ -2,7 +2,6 @@
 
 from django.db import migrations, models
 import django.db.models.deletion
-import workforce.models.limit_choices
 
 
 class Migration(migrations.Migration):
@@ -16,14 +15,14 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='convention',
             name='profession',
-            field=models.ManyToManyField(limit_choices_to=workforce.models.limit_choices.limit_to_occupations, to='workforce.networknode'),
+            field=models.ManyToManyField(to='workforce.networknode'),
         ),
         migrations.CreateModel(
             name='Payment',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('method', models.ManyToManyField(to='workforce.paymentmethod')),
-                ('node', models.ForeignKey(limit_choices_to=workforce.models.limit_choices.limit_to_users, on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
+                ('node', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
                 ('organization', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='facility.organization')),
             ],
         ),

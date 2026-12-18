@@ -3,7 +3,6 @@
 import django.contrib.postgres.fields
 from django.db import migrations, models
 import django.db.models.deletion
-import workforce.models.limit_choices
 
 
 class Migration(migrations.Migration):
@@ -18,7 +17,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('tags', django.contrib.postgres.fields.ArrayField(base_field=models.CharField(blank=True, max_length=255), help_text='Enter a language code or a natural language name.', size=None)),
-                ('node', models.ForeignKey(limit_choices_to=workforce.models.limit_choices.limit_to_users, on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
+                ('node', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
             ],
         ),
     ]

@@ -2,7 +2,6 @@
 
 from django.db import migrations, models
 import django.db.models.deletion
-import workforce.models.limit_choices
 
 
 class Migration(migrations.Migration):
@@ -18,7 +17,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('available', models.BooleanField(null=True)),
-                ('node', models.ForeignKey(limit_choices_to=workforce.models.limit_choices.limit_to_users, on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
+                ('node', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
                 ('organization', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='facility.organization')),
                 ('payer', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, to='workforce.thirdpartypayer')),
             ],

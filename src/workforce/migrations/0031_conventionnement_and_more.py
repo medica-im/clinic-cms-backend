@@ -2,7 +2,6 @@
 
 from django.db import migrations, models
 import django.db.models.deletion
-import workforce.models.french
 
 
 class Migration(migrations.Migration):
@@ -18,7 +17,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('convention', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='workforce.convention')),
-                ('node', models.ForeignKey(limit_choices_to=workforce.models.french.limit_to_users, on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
+                ('node', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode')),
                 ('organization', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='facility.organization')),
             ],
         ),

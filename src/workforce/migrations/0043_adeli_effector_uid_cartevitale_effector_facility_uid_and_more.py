@@ -2,7 +2,6 @@
 
 from django.db import migrations, models
 import django.db.models.deletion
-import workforce.models.limit_choices
 
 
 class Migration(migrations.Migration):
@@ -45,7 +44,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='conventionnement',
             name='node',
-            field=models.ForeignKey(blank=True, limit_choices_to=workforce.models.limit_choices.limit_to_users, null=True, on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, to='workforce.networknode'),
         ),
         migrations.AlterField(
             model_name='rpps',
