@@ -2,9 +2,8 @@ Django>=5.2,<5.3
 python-decouple
 djangorestframework
 gunicorn>=27.0.1,<28
-psycopg2-binary>=2.9.11,<2.10
+psycopg[binary]>=3.3,<3.4
 django-modeltranslation
-django-postgresql-dag[transforms]
 the-big-username-blacklist
 easy-thumbnails
 django-taggit
@@ -15,7 +14,7 @@ django-countries[pyuca]
 vobject
 django-cors-headers
 django-simple-history
-redis
+redis==8.2.1
 django-contact-form[akismet]
 langcodes[data]
 language_data

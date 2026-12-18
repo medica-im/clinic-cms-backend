@@ -61,7 +61,6 @@ django==5.2.20
     #   django-cors-headers
     #   django-crispy-forms
     #   django-modeltranslation
-    #   django-postgresql-dag
     #   django-simple-history
     #   django-taggit
     #   djangorestframework
@@ -81,8 +80,6 @@ django-crispy-forms==2.7
     #   -r requirements/common.in
     #   crispy-bootstrap5
 django-modeltranslation==0.20.6
-    # via -r requirements/common.in
-django-postgresql-dag==2026.7.1
     # via -r requirements/common.in
 django-simple-history==3.13.0
     # via -r requirements/common.in
@@ -128,31 +125,24 @@ neo4j==6.1.0
     # via neomodel
 neomodel==6.2.0
     # via -r requirements/common.in
-networkx==3.7
-    # via django-postgresql-dag
 numpy==2.5.5
     # via
     #   pandas
-    #   rustworkx
     #   shapely
 odfpy==1.4.1
     # via -r requirements/common.in
 openpyxl==3.1.5
     # via -r requirements/common.in
 pandas==3.1.2
-    # via
-    #   -r requirements/common.in
-    #   django-postgresql-dag
+    # via -r requirements/common.in
 pillow==13.0.0
     # via easy-thumbnails
 prompt-toolkit==3.0.53
     # via click-repl
 psycopg==3.3.9
-    # via django-postgresql-dag
+    # via -r requirements/common.in
 psycopg-binary==3.3.9
     # via psycopg
-psycopg2-binary==2.9.13
-    # via -r requirements/common.in
 pyparsing==3.3.3
     # via rdflib
 python-dateutil==2.9.0.post0
@@ -170,14 +160,12 @@ pyuca==1.2
     # via django-countries
 rdflib==7.6.0
     # via sparqlwrapper
-redis==8.2.0
+redis==8.2.1
     # via -r requirements/common.in
 requests==2.34.2
     # via
     #   -r requirements/common.in
     #   django-anymail
-rustworkx==0.18.1
-    # via django-postgresql-dag
 shapely==2.2.0
     # via -r requirements/common.in
 six==1.17.0
