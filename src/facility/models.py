@@ -4,7 +4,6 @@ from django.db import models, transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.contrib.sites.models import Site
-from workforce.models import NodeSet
 import logging
 from django.conf import settings
 from easy_thumbnails.fields import (
@@ -182,12 +181,6 @@ class Organization(models.Model):
         blank=True,
         related_name="organization",
     )
-    node = models.ForeignKey(
-        "workforce.NetworkNode",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-    )
     registration = models.BooleanField(default=False)
     city= models.ForeignKey(
         "nlp.City",
@@ -317,12 +310,6 @@ class Facility(models.Model):
         null=True,
         blank=True,
     )
-    node = models.ForeignKey(
-        "workforce.NetworkNode",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-    )
     organization = models.ForeignKey(
         'facility.Organization',
         on_delete=models.PROTECT,
@@ -332,25 +319,6 @@ class Facility(models.Model):
     )
 
     objects = FacilityManager()
-
-    def occupation_set(self):
-        occupations: set = set() 
-        edges = self.networkedge_set.all()
-        try:
-            occupation_nodeset = NodeSet.objects.get(name="occupation")
-        except NodeSet.DoesNotExist as e:
-            logger.error(f"{e}: you must create an occupation NodeSet")
-            return
-        for edge in edges:
-            parent = edge.parent
-            if parent.node_set==occupation_nodeset:
-                occupations.add(parent)
-            else:
-                for node in parent.ancestors():
-                    if node.node_set==occupation_nodeset:
-                        occupations.add(node)
-        logger.debug(f"Facility {self.name} occupation set: {occupations}")
-        return occupations
 
     def __str__(self):
         return self.name

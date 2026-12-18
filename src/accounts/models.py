@@ -67,12 +67,6 @@ class User(AbstractBaseUser, PermissionsMixin):
         null=True,
         blank=True,
     )
-    node = models.OneToOneField(
-        "workforce.NetworkNode",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-    )
     effector = models.UUIDField(
         null=True,
         blank=True

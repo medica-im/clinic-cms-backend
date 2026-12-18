@@ -112,7 +112,6 @@ class FacilityAdmin(admin.ModelAdmin):
         'active',
         'created',
         'updated',
-        'node',
     )
     list_filter = (
         'active',

@@ -4,9 +4,9 @@ The legacy Django workforce API (dictionary of labels, occupation list) read
 the SQL NetworkNode/NetworkEdge tree, which the graph replaced. Nothing calls
 it: the frontend and the console have no reference to it.
 
-The app itself stays: facility's foreign keys point at its models and
-access.utils uses workforce.utils.is_staff. Only the HTTP surface is retired,
-so the modules that served it must not come back unnoticed.
+Its models went next (tests/test_workforce_models_are_retired.py); the app
+stays as migration history only. The modules that served the API must not
+come back unnoticed.
 """
 
 import importlib.util

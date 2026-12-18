@@ -16,7 +16,7 @@ from django.db.migrations.executor import MigrationExecutor
 
 # Facility is pinned too: left out, the state holds only the facility migrations
 # directory 0035 depends on, an Organization from before columns the table has.
-FACILITY = ("facility", "0036_organization_invitation_resend_after_days")
+FACILITY = ("facility", "0037_remove_facility_node_remove_organization_node")
 BEFORE = [("directory", "0035_neo4j_triggers_without_properties_by_key"), FACILITY]
 AFTER = [("directory", "0036_setting_card_address"), FACILITY]
 

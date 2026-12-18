@@ -11,7 +11,7 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-FACILITY = ("facility", "0036_organization_invitation_resend_after_days")
+FACILITY = ("facility", "0037_remove_facility_node_remove_organization_node")
 BEFORE = [("directory", "0036_setting_card_address"), FACILITY]
 AFTER = [("directory", "0037_setting_for_every_directory"), FACILITY]
 
