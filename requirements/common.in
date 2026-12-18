@@ -2,7 +2,7 @@ Django>=5.2,<5.3
 python-decouple
 djangorestframework
 gunicorn>=27.0.1,<28
-psycopg[binary]>=3.3,<3.4
+psycopg[binary]>=3.3.10,<3.4
 django-modeltranslation
 the-big-username-blacklist
 easy-thumbnails

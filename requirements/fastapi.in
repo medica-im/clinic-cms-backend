@@ -6,5 +6,5 @@ google-auth
 fastapi-nextauth-jwt
 pyjwt[crypto]
 dnspython
-altcha>=2.5,<3
+altcha>=2.6.0,<3
 phonenumberslite
