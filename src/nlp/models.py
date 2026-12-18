@@ -1,5 +1,4 @@
 from django.db import models
-from django_postgresql_dag.models import node_factory, edge_factory
 from django.utils.translation import gettext_lazy as _
 from django.conf import settings
 from accounts.models import GrammaticalGender

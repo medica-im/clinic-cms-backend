@@ -3,7 +3,6 @@ import csv
 import neomodel
 from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
-from workforce.models import NetworkEdge, NodeSet, NetworkNode
 from django.db import DatabaseError, IntegrityError
 from directory.models import (
     Effector,

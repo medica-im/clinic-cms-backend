@@ -2,7 +2,6 @@ from django.utils.text import slugify
 import csv
 from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
-from workforce.models import NetworkEdge, NodeSet
 from facility.models import Organization
 from addressbook.models import Contact
 from directory.models import Slug, EffectorFacility

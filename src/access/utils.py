@@ -1,7 +1,6 @@
 import logging
 from django.contrib.auth import get_user_model
 from access.models import Role
-from workforce.utils import is_staff
 from django.http import HttpRequest
 from access.models import AccessControl, Endpoint, Role
 from rest_framework import permissions
@@ -38,8 +37,6 @@ def get_role(request: HttpRequest)-> Role:
     roles = get_role_objs()
     if user.is_superuser:
         return roles["superuser"]
-    elif is_staff(request):
-        return roles["staff"]
     elif user.is_authenticated:
         return roles["registered"]
     else:
@@ -52,8 +49,6 @@ async def async_get_role(request: HttpRequest):
         return roles["anonymous"]
     elif user.is_superuser:
         return roles["superuser"]
-    elif is_staff(request):
-        return roles["staff"]
     elif user.is_authenticated:
         return roles["registered"]
 

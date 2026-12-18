@@ -1,6 +1,5 @@
 from django.core.management.base import BaseCommand, CommandError
 from accounts.models import User
-from workforce.models import NetworkNode, NodeSet
 from django.db import DatabaseError, IntegrityError
 from directory.models import Slug
 from addressbook.models import Contact

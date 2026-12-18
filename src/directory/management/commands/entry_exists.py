@@ -6,7 +6,6 @@ import argparse
 from langcodes import *
 from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth import get_user_model
-from workforce.models import NetworkEdge, NodeSet, NetworkNode
 from facility.models import Organization
 from django.db import DatabaseError, IntegrityError
 from directory.models import (
