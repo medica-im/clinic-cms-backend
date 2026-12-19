@@ -114,8 +114,6 @@ INSTALLED_APPS = [
     'addressbook',
     'taggit',
     'taggit_labels',
-    'crispy_forms',
-    'crispy_bootstrap5',
     'simple_history',
     # local apps
     'backend',
@@ -260,10 +258,6 @@ REST_FRAMEWORK = {
 
 # DEFAULT USER MODEL
 AUTH_USER_MODEL = 'accounts.User'
-
-CRISPY_FAIL_SILENTLY = not DEBUG
-CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
-CRISPY_TEMPLATE_PACK = "bootstrap5"
 
 CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', cast=Csv())
 
