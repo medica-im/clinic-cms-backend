@@ -5,7 +5,7 @@
 #    pip-compile --strip-extras requirements/common.in
 #
 adrf==0.1.14
-    # via -r requirements/common.in
+    # via -r common.in
 amqp==5.4.2
     # via kombu
 anyio==4.16.0
@@ -20,7 +20,7 @@ async-property==0.2.2
 billiard==4.3.2
     # via celery
 celery==5.7.0
-    # via -r requirements/common.in
+    # via -r common.in
 certifi==2026.11.20
     # via
     #   httpcore
@@ -41,12 +41,12 @@ click-plugins==1.1.1.2
 click-repl==0.4.1
     # via celery
 colorlog==6.12.0
-    # via -r requirements/common.in
+    # via -r common.in
 defusedxml==0.7.1
     # via odfpy
 django==5.2.20
     # via
-    #   -r requirements/common.in
+    #   -r common.in
     #   adrf
     #   django-anymail
     #   django-cors-headers
@@ -56,37 +56,37 @@ django==5.2.20
     #   djangorestframework
     #   easy-thumbnails
 django-anymail==15.3
-    # via -r requirements/common.in
+    # via -r common.in
 django-cors-headers==4.9.0
-    # via -r requirements/common.in
+    # via -r common.in
 django-countries==9.1.0
-    # via -r requirements/common.in
+    # via -r common.in
 django-modeltranslation==0.20.6
-    # via -r requirements/common.in
+    # via -r common.in
 django-simple-history==3.13.0
-    # via -r requirements/common.in
+    # via -r common.in
 django-taggit==7.0.0
     # via
-    #   -r requirements/common.in
+    #   -r common.in
     #   django-taggit-labels
 django-taggit-labels==0.7.0
-    # via -r requirements/common.in
+    # via -r common.in
 djangorestframework==3.18.3
     # via
-    #   -r requirements/common.in
+    #   -r common.in
     #   adrf
 easy-thumbnails==2.10.1
-    # via -r requirements/common.in
+    # via -r common.in
 et-xmlfile==2.0.0
     # via openpyxl
 gunicorn==27.0.1
-    # via -r requirements/common.in
+    # via -r common.in
 h11==0.16.0
     # via httpcore
 httpcore==1.0.9
     # via httpx
 httpx==0.28.1
-    # via -r requirements/common.in
+    # via -r common.in
 idna==3.22
     # via
     #   anyio
@@ -96,31 +96,31 @@ idna==3.22
 kombu==5.7.0
     # via celery
 langcodes==3.5.1
-    # via -r requirements/common.in
+    # via -r common.in
 language-data==1.4.0
     # via langcodes
 marisa-trie==1.4.2
     # via language-data
 neo4j==6.1.0
     # via neomodel
-neomodel==6.2.0
-    # via -r requirements/common.in
+neomodel==7.0.0
+    # via -r common.in
 numpy==2.5.5
     # via
     #   pandas
     #   shapely
 odfpy==1.4.1
-    # via -r requirements/common.in
+    # via -r common.in
 openpyxl==3.1.5
-    # via -r requirements/common.in
+    # via -r common.in
 pandas==3.1.2
-    # via -r requirements/common.in
+    # via -r common.in
 pillow==13.0.0
     # via easy-thumbnails
 prompt-toolkit==3.0.53
     # via click-repl
 psycopg==3.3.10
-    # via -r requirements/common.in
+    # via -r common.in
 psycopg-binary==3.3.10
     # via psycopg
 pyparsing==3.3.4
@@ -130,7 +130,7 @@ python-dateutil==2.9.0.post0
     #   celery
     #   pandas
 python-decouple==3.8
-    # via -r requirements/common.in
+    # via -r common.in
 pytz==2026.6
     # via neo4j
 pyuca==1.2
@@ -138,21 +138,21 @@ pyuca==1.2
 rdflib==7.6.0
     # via sparqlwrapper
 redis==8.2.1
-    # via -r requirements/common.in
+    # via -r common.in
 requests==2.34.2
     # via
-    #   -r requirements/common.in
+    #   -r common.in
     #   django-anymail
 shapely==2.2.0
-    # via -r requirements/common.in
+    # via -r common.in
 six==1.17.0
     # via python-dateutil
 sparqlwrapper==2.0.0
-    # via -r requirements/common.in
+    # via -r common.in
 sqlparse==0.6.1
     # via django
 the-big-username-blacklist==1.5.4
-    # via -r requirements/common.in
+    # via -r common.in
 typing-extensions==4.16.0
     # via
     #   anyio

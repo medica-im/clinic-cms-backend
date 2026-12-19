@@ -17,7 +17,7 @@ django-cors-headers>=4.9,<5
 django-simple-history>=3.13,<4
 redis>=8.2,<9
 langcodes[data]>=3.5,<4
-neomodel==6.2.0
+neomodel==7.0.0
 # needed by neomodel's PointProperty, which neomodel doesn't install
 shapely>=2.2,<3
 SPARQLWrapper>=2.0,<3
