@@ -27,7 +27,7 @@ odfpy>=1.4,<2
 colorlog>=6.12,<7
 requests>=2.34,<3
 # pre-1.0: a minor release can break, so stay on 0.28.x
-httpx>=0.28,<0.29
+httpx>=0.29.0,<0.30
 django-anymail[mailgun]>=15.3,<16
 adrf>=0.1,<0.2
 celery>=5.6.2,<6.0.0
