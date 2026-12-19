@@ -6,13 +6,11 @@
 #
 adrf==0.1.14
     # via -r requirements/common.in
-akismet==26.11.0
-    # via django-contact-form
 amqp==5.4.2
     # via kombu
 anyio==4.16.0
     # via httpx
-asgiref==3.13.0
+asgiref==3.14.0
     # via
     #   django
     #   django-cors-headers
@@ -22,9 +20,7 @@ async-property==0.2.2
 billiard==4.3.2
     # via celery
 celery==5.7.0
-    # via
-    #   -r requirements/common.in
-    #   django-celery-results
+    # via -r requirements/common.in
 certifi==2026.11.20
     # via
     #   httpcore
@@ -46,20 +42,14 @@ click-repl==0.4.1
     # via celery
 colorlog==6.12.0
     # via -r requirements/common.in
-crispy-bootstrap5==2026.9
-    # via -r requirements/common.in
 defusedxml==0.7.1
     # via odfpy
 django==5.2.20
     # via
     #   -r requirements/common.in
     #   adrf
-    #   crispy-bootstrap5
     #   django-anymail
-    #   django-celery-results
-    #   django-contact-form
     #   django-cors-headers
-    #   django-crispy-forms
     #   django-modeltranslation
     #   django-simple-history
     #   django-taggit
@@ -67,18 +57,10 @@ django==5.2.20
     #   easy-thumbnails
 django-anymail==15.3
     # via -r requirements/common.in
-django-celery-results==2.6.0
-    # via -r requirements/common.in
-django-contact-form==5.2.0
-    # via -r requirements/common.in
 django-cors-headers==4.9.0
     # via -r requirements/common.in
 django-countries==9.1.0
     # via -r requirements/common.in
-django-crispy-forms==2.7
-    # via
-    #   -r requirements/common.in
-    #   crispy-bootstrap5
 django-modeltranslation==0.20.6
     # via -r requirements/common.in
 django-simple-history==3.13.0
@@ -104,8 +86,8 @@ h11==0.16.0
 httpcore==1.0.9
     # via httpx
 httpx==0.28.1
-    # via akismet
-idna==3.20
+    # via -r requirements/common.in
+idna==3.22
     # via
     #   anyio
     #   django-anymail
@@ -116,10 +98,8 @@ kombu==5.7.0
 langcodes==3.5.1
     # via -r requirements/common.in
 language-data==1.4.0
-    # via
-    #   -r requirements/common.in
-    #   langcodes
-marisa-trie==1.4.1
+    # via langcodes
+marisa-trie==1.4.2
     # via language-data
 neo4j==6.1.0
     # via neomodel
@@ -139,23 +119,20 @@ pillow==13.0.0
     # via easy-thumbnails
 prompt-toolkit==3.0.53
     # via click-repl
-psycopg==3.3.9
+psycopg==3.3.10
     # via -r requirements/common.in
-psycopg-binary==3.3.9
+psycopg-binary==3.3.10
     # via psycopg
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via rdflib
 python-dateutil==2.9.0.post0
     # via
     #   celery
     #   pandas
-    #   vobject
 python-decouple==3.8
     # via -r requirements/common.in
 pytz==2026.6
-    # via
-    #   neo4j
-    #   vobject
+    # via neo4j
 pyuca==1.2
     # via django-countries
 rdflib==7.6.0
@@ -169,9 +146,7 @@ requests==2.34.2
 shapely==2.2.0
     # via -r requirements/common.in
 six==1.17.0
-    # via
-    #   python-dateutil
-    #   vobject
+    # via python-dateutil
 sparqlwrapper==2.0.0
     # via -r requirements/common.in
 sqlparse==0.6.1
@@ -180,17 +155,14 @@ the-big-username-blacklist==1.5.4
     # via -r requirements/common.in
 typing-extensions==4.16.0
     # via
-    #   akismet
     #   anyio
     #   click-repl
     #   django-countries
     #   django-modeltranslation
     #   neomodel
-tzdata==2026.6
-    # via vobject
 tzlocal==5.4.5
     # via celery
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   django-anymail
     #   requests
@@ -199,7 +171,5 @@ vine==5.1.0
     #   amqp
     #   celery
     #   kombu
-vobject==0.9.12
-    # via -r requirements/common.in
-wcwidth==0.9.5
+wcwidth==0.9.6
     # via prompt-toolkit

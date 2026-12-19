@@ -1,10 +1,7 @@
 -c common.txt
 -c fastapi.txt
-django-cors-headers
 django-extensions
 Werkzeug
-colorlog
 pytest
 pytest-asyncio
 pytest-django
-httpx

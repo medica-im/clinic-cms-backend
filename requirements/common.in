@@ -1,32 +1,33 @@
+# Ceilings stop below the next major (the next minor before 1.0); common.txt holds the exact pins.
+# Django 5.2 LTS, on purpose: no 5.3 or 6.x
 Django>=5.2,<5.3
-python-decouple
-djangorestframework
+python-decouple>=3.8,<4
+djangorestframework>=3.18,<4
+# 27.0.1 carries the request-smuggling hardening of 25.3 to 26.2
 gunicorn>=27.0.1,<28
+# psycopg 3 (it was only a transitive dependency before): stay on 3.3.x
 psycopg[binary]>=3.3,<3.4
-django-modeltranslation
-the-big-username-blacklist
-easy-thumbnails
-django-taggit
-django-taggit-labels
-django-crispy-forms
-crispy-bootstrap5
-django-countries[pyuca]
-vobject
-django-cors-headers
-django-simple-history
-redis==8.2.1
-django-contact-form[akismet]
-langcodes[data]
-language_data
+django-modeltranslation>=0.20,<0.21
+the-big-username-blacklist>=1.5,<2
+easy-thumbnails>=2.10,<3
+django-taggit>=7.0,<8
+django-taggit-labels>=0.7,<0.8
+django-countries[pyuca]>=9.1,<10
+django-cors-headers>=4.9,<5
+django-simple-history>=3.13,<4
+redis>=8.2,<9
+langcodes[data]>=3.5,<4
 neomodel==6.2.0
-shapely
-SPARQLWrapper
-pandas
-openpyxl
-odfpy
-colorlog
-requests
-django-anymail[mailgun]
-adrf
+# needed by neomodel's PointProperty, which neomodel doesn't install
+shapely>=2.2,<3
+SPARQLWrapper>=2.0,<3
+pandas>=3.1,<4
+openpyxl>=3.1,<4
+odfpy>=1.4,<2
+colorlog>=6.12,<7
+requests>=2.34,<3
+# pre-1.0: a minor release can break, so stay on 0.28.x
+httpx>=0.28,<0.29
+django-anymail[mailgun]>=15.3,<16
+adrf>=0.1,<0.2
 celery>=5.6.2,<6.0.0
-django-celery-results

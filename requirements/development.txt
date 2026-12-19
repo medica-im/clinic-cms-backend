@@ -4,58 +4,16 @@
 #
 #    pip-compile --strip-extras requirements/development.in
 #
-anyio==4.16.0
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   httpx
-asgiref==3.13.0
+asgiref==3.14.0
     # via
     #   -c requirements/common.txt
     #   django
-    #   django-cors-headers
-certifi==2026.11.20
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   httpcore
-    #   httpx
-colorlog==6.12.0
-    # via
-    #   -c requirements/common.txt
-    #   -r requirements/development.in
 django==5.2.20
     # via
     #   -c requirements/common.txt
-    #   django-cors-headers
     #   django-extensions
-django-cors-headers==4.9.0
-    # via
-    #   -c requirements/common.txt
-    #   -r requirements/development.in
 django-extensions==4.1
     # via -r requirements/development.in
-h11==0.16.0
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   httpcore
-httpcore==1.0.9
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   httpx
-httpx==0.28.1
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   -r requirements/development.in
-idna==3.20
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   anyio
-    #   httpx
 iniconfig==2.3.1
     # via pytest
 markupsafe==3.0.4
@@ -83,10 +41,5 @@ sqlparse==0.6.1
     # via
     #   -c requirements/common.txt
     #   django
-typing-extensions==4.16.0
-    # via
-    #   -c requirements/common.txt
-    #   -c requirements/fastapi.txt
-    #   anyio
 werkzeug==3.1.9
     # via -r requirements/development.in
