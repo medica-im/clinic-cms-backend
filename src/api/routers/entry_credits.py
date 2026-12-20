@@ -25,15 +25,14 @@ MATCH (:Directory {name: $directory})-[:HAS_ENTRY]->(e:Entry {slug: $slugs[posit
 MATCH (e)-[:HAS_EFFECTOR]->(person:Effector)
 MATCH (e)-[:HAS_EFFECTOR_TYPE]->(type:EffectorType)
 OPTIONAL MATCH (e)-[:HAS_FACILITY]->(facility:Facility)
-OPTIONAL MATCH (person)-[location:LOCATION]->(facility)
 WITH position, e,
      head(collect(person)) AS person, head(collect(type)) AS type,
-     head(collect(facility)) AS facility, head(collect(location)) AS location
+     head(collect(facility)) AS facility
 RETURN e.slug AS slug, e.uid AS entry_uid, e.active AS active, e.access AS access,
        person.uid AS person_uid, coalesce(person[$name], person.name_fr) AS name, person.gender AS gender,
        type.uid AS type_uid, coalesce(type[$name], type.name_fr) AS type_name,
        coalesce(type[$label], type.label_fr) AS type_label,
-       facility.uid AS facility_uid, location.uid AS location_uid
+       facility.uid AS facility_uid
 ORDER BY position
 """
 
@@ -65,7 +64,7 @@ async def entry_credits(
         item = {"avatar": None}
         if active:
             item["avatar"] = await async_get_avatar_url(
-                _node(row["entry_uid"]), _node(row["person_uid"]), _node(row["location_uid"]), _node(row["facility_uid"])
+                _node(row["entry_uid"]), _node(row["person_uid"]), _node(row["facility_uid"])
             )
             scrub_avatar(item, role)
         label = await async_flex_effector_type_label(

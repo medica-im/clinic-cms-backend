@@ -10,7 +10,6 @@ from directory.models import (
     CareHome,
     EffectorType,
     Facility,
-    EffectorFacility,
     Commune,
     Country,
     ThirdPartyPayer,
@@ -47,7 +46,6 @@ logger = logging.getLogger(__name__)
 class EntryDict(TypedDict):
     entry: Entry
     effector: Effector
-    location: EffectorFacility | None
     address: str
     effector_type: EffectorType
     flex_effector_type_label: str
@@ -189,7 +187,6 @@ async def async_get_contact_related_elements(
 def get_contact_related_neomodel(
         entry: Entry|None = None,
         e: Effector|None = None,
-        ef: EffectorFacility|None = None,
         f: Facility|None = None,
         attribute: str = "",
         Serializer:  ModelSerializer|None = None,
@@ -198,7 +195,7 @@ def get_contact_related_neomodel(
     ):
     if not many:
         # See async_get_contact_related_neomodel.
-        for neo_entity in [entry, e, ef, f]:
+        for neo_entity in [entry, e, f]:
             element = get_contact_related_elements(
                 neo_entity=neo_entity, attribute=attribute, many=False
             )
@@ -206,7 +203,7 @@ def get_contact_related_neomodel(
                 return Serializer(element).data
         return None
     elements = set()
-    for neo_entity in [entry, e, ef, f]:
+    for neo_entity in [entry, e, f]:
         new_elements = get_contact_related_elements(
             neo_entity=neo_entity,
             attribute=attribute,
@@ -236,7 +233,6 @@ def get_contact_related_neomodel(
 async def async_get_contact_related_neomodel(
         entry: Entry|None = None,
         e: Effector|None = None,
-        ef: EffectorFacility|None = None,
         f: Facility|None = None,
         attribute: str = "",
         Serializer:  ModelSerializer|None = None,
@@ -245,8 +241,8 @@ async def async_get_contact_related_neomodel(
     ):
     if not many:
         # A single object (a profile): the first contact that has one, in the
-        # order entry, effector, location, facility.
-        for neo_entity in [entry, e, ef, f]:
+        # order entry, effector, facility.
+        for neo_entity in [entry, e, f]:
             element = await async_get_contact_related_elements(
                 neo_entity=neo_entity, attribute=attribute, many=False
             )
@@ -254,7 +250,7 @@ async def async_get_contact_related_neomodel(
                 return Serializer(element).data
         return None
     elements = set()
-    for neo_entity in [entry, e, ef, f]:
+    for neo_entity in [entry, e, f]:
         new_elements = await async_get_contact_related_elements(
             neo_entity=neo_entity,
             attribute=attribute,
@@ -340,13 +336,11 @@ async def async_appointments_from_neomodel(entry: str, nodes: list[Appointment]|
 def get_websites_neomodel(
         entry: Entry|None=None,
         e: Effector | None = None,
-        ef: EffectorFacility | None = None,
         f: Facility | None = None
     ):
     return get_contact_related_neomodel(
         entry=entry,
         e=e,
-        ef=ef,
         f=f,
         attribute="websites",
         Serializer=WebsiteSerializer
@@ -355,13 +349,11 @@ def get_websites_neomodel(
 async def async_get_websites_neomodel(
     entry: Entry|None=None,
     e: Effector | None = None,
-    ef: EffectorFacility | None = None,
     f: Facility | None = None
     ):
     return await async_get_contact_related_neomodel(
         entry=entry,
         e=e,
-        ef=ef,
         f=f,
         attribute="websites",
         Serializer=AsyncWebsiteSerializer,
@@ -372,13 +364,11 @@ async def async_get_websites_neomodel(
 def get_socialnetworks_neomodel(
         entry: Entry|None=None,
         e: Effector | None = None,
-        ef: EffectorFacility | None = None,
         f: Facility | None = None,
     ):
     return get_contact_related_neomodel(
         entry=entry,
         e=e,
-        ef=ef,
         f=f,
         attribute="socialnetworks",
         Serializer=SocialNetworkSerializer
@@ -424,13 +414,11 @@ async def async_get_phones_neomodel(
 def get_emails_neomodel(
         entry: Entry|None=None,
         e: Effector | None = None,
-        ef: EffectorFacility | None = None,
         f: Facility | None = None
     ):
     return get_contact_related_neomodel(
         entry=entry,
         e=e,
-        ef=ef,
         f=f,
         attribute="emails",
         Serializer=EmailSerializer,
@@ -441,13 +429,11 @@ def get_emails_neomodel(
 async def async_get_emails_neomodel(
         entry: Entry|None=None,
         e: Effector | None = None,
-        ef: EffectorFacility | None = None,
         f: Facility | None = None
     ):
     return await async_get_contact_related_neomodel(
         entry=entry,
         e=e,
-        ef=ef,
         f=f,
         attribute="emails",
         Serializer=AsyncEmailSerializer,
@@ -458,7 +444,6 @@ async def async_get_emails_neomodel(
 def get_avatar_url(
         entry: Entry|None=None,
         e: Effector | None = None,
-        ef: EffectorFacility | None = None,
         f: Facility | None = None
     ):
     def get_avatar_dict(profile_image):
@@ -490,17 +475,11 @@ def get_avatar_url(
     except (Contact.DoesNotExist, AttributeError):
         effector_avatar = None
     try:
-        ef_avatar = Contact.objects.get(neomodel_uid=ef.uid).profile_image
-    except (Contact.DoesNotExist, AttributeError):
-        ef_avatar = None
-    try:
         f_avatar = Contact.objects.get(neomodel_uid=f.uid).profile_image
     except (Contact.DoesNotExist, AttributeError):
         f_avatar = None
     if (entry_avatar):
         return get_avatar_dict(entry_avatar)
-    if (ef_avatar):
-        return get_avatar_dict(ef_avatar)
     if (effector_avatar):
         return get_avatar_dict(effector_avatar)
     if (f_avatar):
@@ -509,7 +488,6 @@ def get_avatar_url(
 async def async_get_avatar_url(
         entry: Entry|None=None,
         e: Effector | None = None,
-        ef: EffectorFacility | None = None,
         f: Facility | None = None
     ):
     def get_avatar_dict(profile_image):
@@ -549,13 +527,6 @@ async def async_get_avatar_url(
         effector_access = contact.avatar_access
     except (Contact.DoesNotExist, AttributeError):
         pass
-    ef_avatar = ef_access = None
-    try:
-        contact = await Contact.objects.aget(neomodel_uid=ef.uid)
-        ef_avatar = contact.profile_image
-        ef_access = contact.avatar_access
-    except (Contact.DoesNotExist, AttributeError):
-        pass
     f_avatar = f_access = None
     try:
         contact = await Contact.objects.aget(neomodel_uid=f.uid)
@@ -574,8 +545,6 @@ async def async_get_avatar_url(
 
     if (entry_avatar):
         return await build(entry_avatar, entry_access)
-    if (ef_avatar):
-        return await build(ef_avatar, ef_access)
     if (effector_avatar):
         return await build(effector_avatar, effector_access)
     if (f_avatar):
@@ -640,20 +609,18 @@ def contact_uids(directory: Directory=None, active=True, search=""):
         (entry)-[:HAS_EFFECTOR_TYPE]->(et:EffectorType),
         (entry)-[:HAS_EFFECTOR]->(e:Effector)
         {search_query}
-        WITH *
-        MATCH (e:Effector)-[rel:LOCATION]->(f:Facility)
-        RETURN et,e,rel,f,c;
+        RETURN entry,et,e,f,c;
         """
     )
     results, cols = db.cypher_query(query, params)
     if results:
         contacts=[]
         for row in results:
+            entry=Entry.inflate(row[cols.index('entry')])
             effector=Effector.inflate(row[cols.index('e')])
-            location=EffectorFacility.inflate(row[cols.index('rel')])
             facility=Facility.inflate(row[cols.index('f')])
+            contacts.append(entry.uid)
             contacts.append(effector.uid)
-            contacts.append(location.uid)
             contacts.append(facility.uid)
         return contacts
 
@@ -699,51 +666,39 @@ def lists_need(directory: str, entry: str) -> str:
 
 def get_entries_query(
     directory: Directory,
-    uid = None,
     active: bool|None = True,
     listed_only: bool = True,
 )->tuple[str, dict]:
     """`listed_only=False`: every entry the directory node holds, as a clone takes them,
     not only those its public list shows."""
-    params = {"uid": uid, "directory": directory.name if directory else None, "active": active}
-    if uid:
-        query=f"""MATCH (entry:Entry) WHERE entry.uid=$uid WITH entry MATCH (entry)-[:HAS_FACILITY]->(f:Facility)-[]->(commune:Commune)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY]->(dpt:DepartmentOfFrance)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY*]->(country:Country) MATCH (entry)-[:HAS_EFFECTOR_TYPE]->(et:EffectorType) MATCH (entry)-[:HAS_EFFECTOR]->(e:Effector) WITH * OPTIONAL MATCH (e:Effector)-[rel:LOCATION]-(f:Facility)
-        OPTIONAL MATCH (entry:Entry)-[:MEMBER_OF]->(o:Organization)
-        OPTIONAL MATCH (entry:Entry)-[:MEMBER_OF]->(memberships:Entry)
-        OPTIONAL MATCH (entry)-[:CREATED_BY]->(creator:User)
-        WITH entry,e,et,f,rel,o,COLLECT(DISTINCT memberships) as memberships,commune,dpt,country,COLLECT(DISTINCT creator.uid) as creator_uids
-        OPTIONAL MATCH (entry)-[:OWNED_BY]->(owner:User)
-        WITH entry,e,et,f,rel,o,memberships,commune,dpt,country,creator_uids,COLLECT(DISTINCT owner.uid) as owner_uids
-        RETURN entry,e,et,f,rel,o,memberships,commune,dpt,country,creator_uids,owner_uids;"""
-    else:
-        listed = f"{owner_listed('d', 'entry')} AND {lists_need('d', 'entry')}"
-        query=f"""MATCH (d:Directory) WHERE d.name=$directory
-        WITH d
-        MATCH (d)-[:HAS_ENTRY]->(entry:Entry)
-        WHERE {listed + ' AND ' if listed_only else ''}($active IS NULL OR entry.active = $active)
-        WITH entry
-        MATCH (entry)<-[:HAS_ENTRY]-(directory:Directory)
-        WITH entry, COLLECT(DISTINCT directory) as directories
-        MATCH (e:Effector)<-[:HAS_EFFECTOR]-(entry)-[:HAS_FACILITY]->(f:Facility)-[]->(commune:Commune)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY]->(dpt:DepartmentOfFrance)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY*]->(country:Country), (entry)-[:HAS_EFFECTOR_TYPE]->(et:EffectorType)
-        WITH DISTINCT entry, directories, e, et, f, commune, dpt, country
-        OPTIONAL MATCH (entry:Entry)-[:MEMBER_OF]->(membership:Entry)
-        WITH entry, directories, e, et, f, commune, dpt, country, COLLECT(DISTINCT membership) as memberships
-        OPTIONAL MATCH (entry:Entry)<-[:TAGS]-(tag:Tag)-[IS_A]->(tagcat:TagCategory)<-[:HAS_TAG_CATEGORY]-(et)
-        With entry, directories, e, et, f, commune, dpt, country, memberships, COLLECT(DISTINCT tag) as tags, COLLECT(DISTINCT tagcat) as tagcats
-        OPTIONAL MATCH (entry)-[:CREATED_BY]->(creator:User)
-        WITH entry, directories, e, et, f, commune, dpt, country, memberships, tags, tagcats, COLLECT(DISTINCT creator.uid) as creator_uids
-        OPTIONAL MATCH (entry)-[:OWNED_BY]->(owner:User)
-        WITH entry, directories, e, et, f, commune, dpt, country, memberships, tags, tagcats, creator_uids, COLLECT(DISTINCT owner.uid) as owner_uids
-        RETURN DISTINCT entry.uid as uid, entry, directories, e, et, f, memberships, commune, dpt, country, tags, tagcats, creator_uids, owner_uids;"""
+    params = {"directory": directory.name if directory else None, "active": active}
+    listed = f"{owner_listed('d', 'entry')} AND {lists_need('d', 'entry')}"
+    query=f"""MATCH (d:Directory) WHERE d.name=$directory
+    WITH d
+    MATCH (d)-[:HAS_ENTRY]->(entry:Entry)
+    WHERE {listed + ' AND ' if listed_only else ''}($active IS NULL OR entry.active = $active)
+    WITH entry
+    MATCH (entry)<-[:HAS_ENTRY]-(directory:Directory)
+    WITH entry, COLLECT(DISTINCT directory) as directories
+    MATCH (e:Effector)<-[:HAS_EFFECTOR]-(entry)-[:HAS_FACILITY]->(f:Facility)-[]->(commune:Commune)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY]->(dpt:DepartmentOfFrance)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY*]->(country:Country), (entry)-[:HAS_EFFECTOR_TYPE]->(et:EffectorType)
+    WITH DISTINCT entry, directories, e, et, f, commune, dpt, country
+    OPTIONAL MATCH (entry:Entry)-[:MEMBER_OF]->(membership:Entry)
+    WITH entry, directories, e, et, f, commune, dpt, country, COLLECT(DISTINCT membership) as memberships
+    OPTIONAL MATCH (entry:Entry)<-[:TAGS]-(tag:Tag)-[IS_A]->(tagcat:TagCategory)<-[:HAS_TAG_CATEGORY]-(et)
+    With entry, directories, e, et, f, commune, dpt, country, memberships, COLLECT(DISTINCT tag) as tags, COLLECT(DISTINCT tagcat) as tagcats
+    OPTIONAL MATCH (entry)-[:CREATED_BY]->(creator:User)
+    WITH entry, directories, e, et, f, commune, dpt, country, memberships, tags, tagcats, COLLECT(DISTINCT creator.uid) as creator_uids
+    OPTIONAL MATCH (entry)-[:OWNED_BY]->(owner:User)
+    WITH entry, directories, e, et, f, commune, dpt, country, memberships, tags, tagcats, creator_uids, COLLECT(DISTINCT owner.uid) as owner_uids
+    RETURN DISTINCT entry.uid as uid, entry, directories, e, et, f, memberships, commune, dpt, country, tags, tagcats, creator_uids, owner_uids;"""
     return query, params
 
 async def get_entries(
         directory: Directory,
-        uid = None,
         active: bool|None=True,
         listed_only: bool = True,
     ):
-    query, params = get_entries_query(directory, uid=uid, active=active, listed_only=listed_only)
+    query, params = get_entries_query(directory, active=active, listed_only=listed_only)
     results, _meta = await adb.cypher_query(query, params, resolve_objects = True)
     #logger.debug(f"{results[:1]=} {len(results)=}")
     entries=[]
@@ -837,8 +792,6 @@ def get_uid_query(uid: str):
         WHERE entry.uid=$uid
         OPTIONAL MATCH (entry)-[:MEMBER_OF]->(memberships:Entry)
         WITH *, COLLECT(memberships) AS memberships
-        OPTIONAL MATCH (e:Effector)-[rel:LOCATION]->(f:Facility)
-        WITH *
         OPTIONAL MATCH (tpp:ThirdPartyPayer) WHERE tpp.name IN entry.third_party_payer
         WITH *, COLLECT(tpp) AS tpp
         OPTIONAL MATCH (pm:PaymentMethod) WHERE pm.name IN entry.payment
@@ -851,16 +804,16 @@ def get_uid_query(uid: str):
         WITH *, bLabels + labels(et) AS allLabels
         UNWIND allLabels AS labelList
         UNWIND labelList AS label
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a,COLLECT(DISTINCT label) AS effector_type_labels,memberships
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a,COLLECT(DISTINCT label) AS effector_type_labels,memberships
         OPTIONAL MATCH (entry:Entry)<-[:TAGS]-(tag:Tag)-[IS_A]->(tagcat:TagCategory)<-[:HAS_TAG_CATEGORY]-(et)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, COLLECT(DISTINCT tag) as tags, COLLECT(DISTINCT tagcat) as tagcats
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, COLLECT(DISTINCT tag) as tags, COLLECT(DISTINCT tagcat) as tagcats
         MATCH (entry)<-[:HAS_ENTRY]-(directory:Directory)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, COLLECT(DISTINCT directory) as directories
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, COLLECT(DISTINCT directory) as directories
         OPTIONAL MATCH (entry)-[:CREATED_BY]->(creator:User)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, COLLECT(DISTINCT creator.uid) as creator_uids
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, COLLECT(DISTINCT creator.uid) as creator_uids
         OPTIONAL MATCH (entry)-[:OWNED_BY]->(owner:User)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, creator_uids, COLLECT(DISTINCT owner.uid) as owner_uids
-        RETURN entry,et,e,rel,f,c,country,tpp,pm,convention,a,effector_type_labels,memberships,tags,tagcats,directories,creator_uids,owner_uids;"""
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, creator_uids, COLLECT(DISTINCT owner.uid) as owner_uids
+        RETURN entry,et,e,f,c,country,tpp,pm,convention,a,effector_type_labels,memberships,tags,tagcats,directories,creator_uids,owner_uids;"""
 
 def get_slug_query(directory, effector_slug, effector_type_slug, facility_slug):
     return f"""MATCH (d:Directory) WHERE d.name=$directory
@@ -875,8 +828,6 @@ def get_slug_query(directory, effector_slug, effector_type_slug, facility_slug):
         AND et.slug_fr=$effector_type_slug
         OPTIONAL MATCH (entry)-[:MEMBER_OF]->(memberships:Entry)
         WITH *, COLLECT(memberships) AS memberships
-        OPTIONAL MATCH (e:Effector)-[rel:LOCATION]->(f:Facility)
-        WITH *
         OPTIONAL MATCH (tpp:ThirdPartyPayer) WHERE tpp.name IN entry.third_party_payer
         WITH *, COLLECT(tpp) AS tpp
         OPTIONAL MATCH (pm:PaymentMethod) WHERE pm.name IN entry.payment
@@ -888,16 +839,16 @@ def get_slug_query(directory, effector_slug, effector_type_slug, facility_slug):
         WITH *, bLabels + labels(et) AS allLabels
         UNWIND allLabels AS labelList
         UNWIND labelList AS label
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a,COLLECT(DISTINCT label) AS effector_type_labels,memberships
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a,COLLECT(DISTINCT label) AS effector_type_labels,memberships
         OPTIONAL MATCH (entry:Entry)<-[:TAGS]-(tag:Tag)-[IS_A]->(tagcat:TagCategory)<-[:HAS_TAG_CATEGORY]-(et)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, COLLECT(DISTINCT tag) as tags, COLLECT(DISTINCT tagcat) as tagcats
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, COLLECT(DISTINCT tag) as tags, COLLECT(DISTINCT tagcat) as tagcats
         MATCH (entry)<-[:HAS_ENTRY]-(directory:Directory)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, COLLECT(DISTINCT directory) as directories
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, COLLECT(DISTINCT directory) as directories
         OPTIONAL MATCH (entry)-[:CREATED_BY]->(creator:User)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, COLLECT(DISTINCT creator.uid) as creator_uids
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, COLLECT(DISTINCT creator.uid) as creator_uids
         OPTIONAL MATCH (entry)-[:OWNED_BY]->(owner:User)
-        WITH entry,et,e,rel,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, creator_uids, COLLECT(DISTINCT owner.uid) as owner_uids
-        RETURN entry,et,e,rel,f,c,country,tpp,pm,convention,a,effector_type_labels,memberships,tags,tagcats,directories,creator_uids,owner_uids;"""
+        WITH entry,et,e,f,c,country,tpp,pm,convention,a, effector_type_labels,memberships, tags, tagcats, directories, creator_uids, COLLECT(DISTINCT owner.uid) as owner_uids
+        RETURN entry,et,e,f,c,country,tpp,pm,convention,a,effector_type_labels,memberships,tags,tagcats,directories,creator_uids,owner_uids;"""
 
 def entry_dict(results, cols):
     #logger.debug(f"{results[:1]=} {len(results)=}")
@@ -911,7 +862,6 @@ def entry_dict(results, cols):
         entry,
         effector_type,
         effector,
-        effector_facility,
         facility,
         commune,
         country,
@@ -936,19 +886,16 @@ def entry_dict(results, cols):
     emails = get_emails_neomodel(
         entry=entry,
         e=effector,
-        ef=effector_facility,
         f=facility
     )
     websites = get_websites_neomodel(
         entry=entry,
         e=effector,
-        ef=effector_facility,
         f=facility
     )
     socialnetworks = get_socialnetworks_neomodel(
         entry=entry,
         e=effector,
-        ef=effector_facility,
         f=facility
     )
     appointments = appointments_from_neomodel(
@@ -960,13 +907,12 @@ def entry_dict(results, cols):
     except Exception as e:
         logger.warning(e)
         health_worker = None
-    avatar=get_avatar_url(entry, effector, effector_facility, facility)
+    avatar=get_avatar_url(entry, effector, facility)
     fetl=flex_effector_type_label(effector, effector_type)
     directories=[d.name for d in directories]
     return {
         "entry": entry,
         "effector": effector,
-        "location": effector_facility,
         "address": address,
         #"commune": commune,
         "effector_type": effector_type,
@@ -1001,7 +947,6 @@ async def async_entry_dict(results, cols) -> EntryDict:
         entry,
         effector_type,
         effector,
-        effector_facility,
         facility,
         commune,
         country,
@@ -1023,7 +968,6 @@ async def async_entry_dict(results, cols) -> EntryDict:
     emails = await async_get_emails_neomodel(
         entry=entry,
         e=effector,
-        ef=effector_facility,
         f=facility
     )
     websites = await async_get_websites_neomodel(entry)
@@ -1040,12 +984,11 @@ async def async_entry_dict(results, cols) -> EntryDict:
     except Exception as e:
         logger.warning(e)
         health_worker = None
-    avatar= await async_get_avatar_url(entry, effector, effector_facility, facility)
+    avatar= await async_get_avatar_url(entry, effector, facility)
     fetl= await async_flex_effector_type_label(effector, effector_type)
     return {
         "entry": entry,
         "effector": effector,
-        "location": effector_facility,
         "address": address,
         #"commune": commune,
         "effector_type": effector_type,

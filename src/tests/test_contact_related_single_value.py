@@ -36,7 +36,7 @@ def profiles(monkeypatch):
     monkeypatch.setattr(utils, "get_contact_related_elements", fake_sync)
 
 
-NODES = dict(entry=Node("entry"), e=Node("effector"), ef=None, f=Node("facility"))
+NODES = dict(entry=Node("entry"), e=Node("effector"), f=Node("facility"))
 
 
 async def test_the_first_contact_with_one_wins(profiles):

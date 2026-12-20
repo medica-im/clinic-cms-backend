@@ -1,6 +1,5 @@
 import logging
 from common.utils import timestamp
-from uuid import uuid4
 from neomodel.contrib import spatial_properties as neomodel_spatial
 from neomodel import (
     AsyncStructuredNode,
@@ -13,7 +12,6 @@ from neomodel import (
     AsyncRelationshipTo,
     AsyncRelationshipFrom,
     AsyncRelationship,
-    AsyncStructuredRel,
     AsyncZeroOrMore,
     AsyncZeroOrOne,
     OneOrMore,
@@ -185,25 +183,6 @@ class Organization(AsyncStructuredNode):
     )
 
 
-class EffectorFacility(AsyncStructuredRel):
-    """
-    Location relationship between an Effector and a Facility. Includes relevant
-    directory.
-    """
-    #TODO switch uid to UniqueIdProperty() when we upgrade neo4j to version 5
-    uid = StringProperty(default=uuid4)
-    directories = ArrayProperty(base_property=StringProperty())
-    thirdPartyPayment = ArrayProperty(base_property=StringProperty())
-    active = BooleanProperty(
-        index=True,
-        default=True
-    )
-    carteVitale = BooleanProperty(
-        index=True,
-        default=None
-    )
-
-
 class Effector(AsyncStructuredNode):
     uid = UniqueIdProperty()
     label_en = StringProperty()
@@ -214,11 +193,6 @@ class Effector(AsyncStructuredNode):
     slug_fr = StringProperty()
     type = AsyncRelationshipTo('EffectorType', 'IS_A')
     organization = AsyncRelationshipTo('Organization', 'MEMBER_OF')
-    facility = AsyncRelationshipTo(
-        "Facility",
-        "LOCATION",
-        model = EffectorFacility
-    )
     effector = AsyncRelationshipTo('Effector', 'PART_OF')
     #commune = RelationshipTo(
     #    'Commune',
@@ -264,21 +238,6 @@ class Effector(AsyncStructuredNode):
             _types.append(_dict)
         logger.debug(f"{_types=}")
         return _types
-
-    @property
-    def communes(self):
-        language = get_language()
-        _communes = []
-        for _facility in self.facility.all():
-            try:
-                _commune = _facility.commune[0]
-            except:
-                continue
-            name=getattr(_commune, f'name_{language}', None)
-            uid=getattr(_commune, 'uid', None)
-            _dict = {"name": name, "uid": uid}
-            _communes.append(_dict)
-        return _communes
 
 
 class CareHome(Effector):

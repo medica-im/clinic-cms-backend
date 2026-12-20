@@ -16,7 +16,6 @@ from directory.models import (
     Organization,
     Facility,
     Directory,
-    EffectorFacility,
     Convention,
     Entry,
 )

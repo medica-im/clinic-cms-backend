@@ -12,7 +12,6 @@ escapes; its script must give back exactly what it read.
 
 import asyncio
 import contextvars
-from types import SimpleNamespace
 
 import pytest
 from asgiref.sync import sync_to_async
@@ -34,7 +33,6 @@ async def graph(neo4j_graph):
         CREATE (f:Facility {uid: $q, slug: 'cabinet'})
         CREATE (:Directory {name: $q})-[:HAS_ENTRY]->(entry)
         CREATE (entry)-[:HAS_EFFECTOR]->(e), (entry)-[:HAS_EFFECTOR_TYPE]->(et), (entry)-[:HAS_FACILITY]->(f)
-        CREATE (e)-[:LOCATION {uid: $q}]->(f)
         """,
         {"q": Q},
     )
@@ -67,26 +65,6 @@ async def test_delete_entry(graph):
 
 async def test_entry_exists(graph):
     assert await sync_to_async(command("entry_exists").entry_exists)(Q, Q, Q)
-
-
-async def test_node_contact_update_recognises_an_entry_and_a_facility(graph):
-    node_contact_update = command("node_contact_update")
-    assert await sync_to_async(node_contact_update.test_is_entry)(Q)
-    assert await sync_to_async(node_contact_update.test_is_facility)(Q)
-
-
-async def test_node_contact_update_points_a_location_contact_at_its_entry(graph):
-    contact = SimpleNamespace(neomodel_uid=None, save=lambda: None)
-
-    await sync_to_async(command("node_contact_update").test_is_location)(Q, contact)
-
-    assert contact.neomodel_uid == Q
-
-
-async def test_read_csv_fixes_a_location_uid(graph):
-    await sync_to_async(command("read_csv").fix)(Q, "fixed")
-
-    assert await one("MATCH ()-[l:LOCATION]->() RETURN l.uid") == ["fixed"]
 
 
 async def test_export_synonyms_writes_a_script_that_gives_them_back(graph, tmp_path):

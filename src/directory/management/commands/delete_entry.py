@@ -14,7 +14,6 @@ from directory.models.graph import (
     Organization,
     Facility,
     Directory,
-    EffectorFacility,
 )
 from neomodel import Q, db
 import uuid

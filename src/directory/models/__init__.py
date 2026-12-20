@@ -27,7 +27,6 @@ from directory.models.graph import (
     Commune,
     HCW,
     Facility,
-    EffectorFacility,
     Website,
     HealthWorker,
     Entry,

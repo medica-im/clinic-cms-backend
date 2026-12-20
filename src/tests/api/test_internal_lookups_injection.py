@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 Q = 'o"quote'
 DIRECTORY = SimpleNamespace(name=Q)
 # The listing reads the entry's avatar from Postgres, keyed by UUID.
-ENTRY, EFFECTOR, FACILITY, LOCATION = "e" * 32, "7" * 32, "4" * 32, "9" * 32
+ENTRY, EFFECTOR, FACILITY = "e" * 32, "7" * 32, "4" * 32
 
 
 @pytest.fixture
@@ -42,19 +42,18 @@ async def graph(neo4j_graph):
         CREATE (dpt)-[:LOCATED_IN_THE_ADMINISTRATIVE_TERRITORIAL_ENTITY]->(country)
         CREATE (entry)-[:HAS_FACILITY]->(f), (entry)-[:HAS_EFFECTOR]->(e), (entry)-[:HAS_EFFECTOR_TYPE]->(et)
         CREATE (d)-[:HAS_ENTRY]->(entry)
-        CREATE (e)-[:LOCATION {uid: $location}]->(f)
         CREATE (e)-[:IS_A]->(et), (et)-[:MANAGES]->(s)
         """,
-        {"q": Q, "entry": ENTRY, "effector": EFFECTOR, "facility": FACILITY, "location": LOCATION},
+        {"q": Q, "entry": ENTRY, "effector": EFFECTOR, "facility": FACILITY},
     )
 
 
 async def test_the_admins_contacts_of_a_directory(graph):
-    assert await sync_to_async(contact_uids)(directory=DIRECTORY) == [EFFECTOR, LOCATION, FACILITY]
+    assert await sync_to_async(contact_uids)(directory=DIRECTORY) == [ENTRY, EFFECTOR, FACILITY]
 
 
 async def test_the_admins_contacts_by_name(graph):
-    assert await sync_to_async(contact_uids)(directory=DIRECTORY, search='o"q') == [EFFECTOR, LOCATION, FACILITY]
+    assert await sync_to_async(contact_uids)(directory=DIRECTORY, search='o"q') == [ENTRY, EFFECTOR, FACILITY]
 
 
 async def test_a_search_is_text_not_a_pattern(graph):

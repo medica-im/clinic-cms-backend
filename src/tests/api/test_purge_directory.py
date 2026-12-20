@@ -66,7 +66,6 @@ async def world(neo4j_graph, transactional_db):
         CREATE (r1)-[:HAS_FACILITY]->(fo)
         CREATE (r1)-[:HAS_APPOINTMENT]->(:Appointment {uid: randomUUID()})
         CREATE (r1)-[:MEMBER_OF]->(org)
-        CREATE (p1)-[:LOCATION]->(fo)
 
         // Only in the retired directory, but its person also works elsewhere.
         CREATE (r2:Entry {uid: $r_shared_person, active: true})
@@ -75,7 +74,6 @@ async def world(neo4j_graph, transactional_db):
         CREATE (r2)-[:HAS_FACILITY]->(fo)
         CREATE (r2)-[:MEMBER_OF]->(org)
         CREATE (ps)-[:MEMBER_OF]->(org)
-        CREATE (ps)-[:LOCATION]->(fo)
 
         // Listed by both directories.
         CREATE (b:Entry {uid: $in_both, active: true})

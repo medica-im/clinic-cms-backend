@@ -61,7 +61,6 @@ async def graph(neo4j_graph):
         CREATE (e)-[:HAS_FACILITY]->(f)
         CREATE (p:Effector {uid: replace(randomUUID(), '-', ''), name_fr: spec.name, gender: 'F'})
         CREATE (e)-[:HAS_EFFECTOR]->(p)
-        CREATE (p)-[:LOCATION {uid: replace(randomUUID(), '-', '')}]->(f)
         MERGE (t:EffectorType {name_fr: spec.type})
           ON CREATE SET t.uid = randomUUID(), t.label_fr = spec.type, t.slug_fr = spec.type, t.synonyms_fr = [], t.definition_fr = ''
         CREATE (e)-[:HAS_EFFECTOR_TYPE]->(t)
