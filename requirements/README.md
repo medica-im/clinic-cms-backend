@@ -2,7 +2,9 @@
 
 `*.in` are the packages the backend asks for, with the version bounds it needs.
 `*.txt` are generated from them by pip-compile: every package that gets
-installed, transitive ones included, at an exact version. The Dockerfile
+installed, transitive ones included, at an exact version, with the SHA-256 of
+each of its files. pip refuses a file that does not match, and the Dockerfile's
+`--require-hashes` fails the build if a package has none. The Dockerfile
 installs the `.txt` files, in this order: common, fastapi, development, test.
 Each `.in` constrains itself to the ones before it (`-c`), so those installs
 never disagree on a version. `staging.txt` is hand-written and installs

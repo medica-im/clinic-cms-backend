@@ -2,7 +2,8 @@
 #
 # Compile requirements/*.in into the pinned requirements/*.txt the image
 # installs (docker/backend/Dockerfile), with pip-compile, inside the image's
-# own Python so the pins fit it. See requirements/README.md.
+# own Python so the pins fit it, with the fingerprint of every package: the image
+# installs nothing without one. See requirements/README.md.
 #
 # Usage:
 #   scripts/compile-requirements.sh        keep the pins already in the .txt files,
@@ -32,7 +33,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e PATH="/tmp/.local/bin:/us
     -v "$PWD:/work" -w /work "$PYTHON_IMAGE" bash -euc '
         pip install --user --quiet --no-warn-script-location pip-tools
         for name in common fastapi development test; do
-            pip-compile --quiet --strip-extras '"$UPGRADE"' requirements/$name.in
+            pip-compile --quiet --strip-extras --generate-hashes --allow-unsafe '"$UPGRADE"' requirements/$name.in
         done
     '
 git status --short requirements

@@ -29,9 +29,8 @@ ENV LANGUAGE=fr_FR
 ENV LC_ALL=fr_FR.UTF-8
 
 ADD ./requirements /app/requirements
-RUN pip install pip --upgrade && pip --version
-RUN pip install --no-cache-dir -r /app/requirements/common.txt
-RUN pip install --no-cache-dir -r /app/requirements/fastapi.txt
+RUN pip install --require-hashes --no-cache-dir -r /app/requirements/common.txt
+RUN pip install --require-hashes --no-cache-dir -r /app/requirements/fastapi.txt
 
 RUN mkdir -p /var/log/celery && touch /var/log/celery/celery.log
 RUN mkdir -p /var/log/gunicorn && touch /var/log/gunicorn/gunicorn.log
@@ -44,5 +43,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql-client \
     gettext \
  && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir --upgrade -r /app/requirements/development.txt
-RUN pip install --no-cache-dir -r /app/requirements/test.txt
+RUN pip install --require-hashes --no-cache-dir --upgrade -r /app/requirements/development.txt
+RUN pip install --require-hashes --no-cache-dir -r /app/requirements/test.txt
