@@ -6,7 +6,7 @@ djangorestframework>=3.18,<4
 # 27.0.1 carries the request-smuggling hardening of 25.3 to 26.2
 gunicorn>=27.0.1,<28
 # psycopg 3 (it was only a transitive dependency before): stay on 3.3.x
-psycopg[binary]>=3.3,<3.4
+psycopg[binary]>=3.3.11,<3.4
 django-modeltranslation>=0.20,<0.21
 the-big-username-blacklist>=1.5,<2
 easy-thumbnails>=2.10,<3
@@ -16,7 +16,7 @@ django-countries[pyuca]>=9.1,<10
 django-cors-headers>=4.9,<5
 django-simple-history>=3.13,<4
 redis>=8.2,<9
-langcodes[data]>=3.5,<4
+langcodes[data]>=3.5.2,<4
 neomodel==6.2.0
 # needed by neomodel's PointProperty, which neomodel doesn't install
 shapely>=2.2,<3
@@ -27,7 +27,7 @@ odfpy>=1.4,<2
 colorlog>=6.12,<7
 requests>=2.34,<3
 # pre-1.0: a minor release can break, so stay on 0.28.x
-httpx>=0.28,<0.29
+httpx>=0.29.0,<0.30
 django-anymail[mailgun]>=15.3,<16
 adrf>=0.1,<0.2
 celery>=5.6.2,<6.0.0
